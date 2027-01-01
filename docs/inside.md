@@ -43,7 +43,7 @@ We redrew the 17 frames of three stories that had been played before the crew ca
 
 ## Play the scene
 
-<img src="cinema.jpg" alt="A scene playing: a black and white drawing of a girl drinking from a thermos behind a fogged window, her line below as a subtitle" width="100%">
+<img src="cinema.jpg" alt="A scene playing: a black and white drawing of a girl sipping tea from the cap of her thermos at a small window, her line below as a subtitle" width="100%">
 
 The storyteller model casts the scene: who speaks, how old they are, how the line sounds. [Qwen3-TTS](https://huggingface.co/collections/Qwen/qwen3-tts) speaks it on your own Mac, free and offline, a few lines ahead of you. Everybody keeps their voice through the whole story. Rain, wind, a fire or the hum of a lamp runs under it. When the scene is over, pick an answer and the next one plays.
 

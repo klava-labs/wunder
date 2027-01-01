@@ -283,7 +283,7 @@ section.part.wide { max-width: 640px; }
 .film img.in { animation: closer 40s ease-in-out infinite alternate; }
 .film img.out { animation: closer 40s ease-in-out infinite alternate-reverse; }
 .cinema.paused .film img { animation-play-state: paused; }
-@keyframes closer { from { object-position: 35% 6%; transform: scale(1.01); } to { object-position: 65% 72%; transform: scale(1.09); } }   /* the camera travels over the whole picture, whatever the window */
+@keyframes closer { from { object-position: 35% 2%; transform: scale(1.01); } to { object-position: 65% 38%; transform: scale(1.07); } }   /* the camera travels, but never cuts off a face: heads are in the upper half of a frame */
 .cinema .top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; }
 .cinema .top .icon { background: #121212; color: var(--ink); }
 .cinema .low { position: absolute; inset: auto 0 0; background: #000; padding: 18px max(20px, calc(50vw - 380px)) 0; min-height: 168px; display: flex; flex-direction: column; }

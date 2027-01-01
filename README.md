@@ -1,4 +1,4 @@
-<img src="docs/thread.jpg" alt="A girl in a deer sweater and slippers walks from an old concierge booth into a modern room with a laptop full of code. A red thread runs from her wrist through both rooms" width="100%">
+<img src="docs/banner.jpg" alt="Wunder. Five heroes from five worlds, each drawn in its own style: a girl in black ink with a red thread on her wrist, a girl in a mustard scarf on a night train, the Dark Lord with a tiny cup, a demon queen with a goblet, a laughing hero in yellow" width="100%">
 
 # Wunder
 
@@ -12,7 +12,7 @@ One character. One memory. Everywhere you are.
 
 ## One evening with Asya
 
-<img src="docs/desk.jpg" alt="Asya leans out of a laptop screen onto a work desk at night, a steaming thermos next to the keyboard" width="100%">
+<img src="docs/desk.jpg" alt="Asya leans out of a laptop screen with her arms folded on a work desk at night, a cup of tea steaming next to her" width="100%">
 
 This is a real run, shortened. Three models from three companies, and the same Asya in all of them.
 
@@ -61,9 +61,11 @@ The models changed three times. She did not.
 - **Worlds from one sentence.** A builder with nine steps, or your own agent over MCP: it writes, draws, plays the draft and repairs the weak places
 - **Yours.** Open source, on your computer, in English and Russian, and it starts on free models
 
-<img src="docs/play.jpg" alt="A scene in the game: the Dark Lord stares at a signature on his laptop that is not his, a goblin chews a chair. On the right the text, what he really thinks, and three replies" width="100%">
+<img src="docs/play.jpg" alt="A scene in the game: the Dark Lord points at a signature on his laptop that is not his, a goblin chews a chair. On the right the text, what he really thinks, and three replies" width="100%">
 
 ## Where the thread leads
+
+<img src="docs/thread.jpg" alt="A girl in a deer sweater and slippers walks out of an old lobby into a modern room. A red thread runs from her wrist across the floor and is tied to a laptop full of code" width="100%">
 
 **Now** a character brings their memory and their voice to your work.
 
