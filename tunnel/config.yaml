@@ -1,0 +1,75 @@
+# The game asks for a role, not for a model: move (an ordinary turn), scene (a key scene), free.
+# Which model plays a role is decided only here. Prices are per token, from openrouter.ai/api/v1/models, 2027-01-01,
+# and written by hand: for a model it does not know LiteLLM silently counts zero.
+# effort: how long a model thinks before it answers. Without it reasoning eats the whole answer and the player sees nothing.
+model_list:
+  - model_name: move
+    litellm_params:
+      model: openrouter/deepseek/deepseek-v4.1-flash-1214
+      extra_body: {reasoning: {effort: none}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0.00000015
+      output_cost_per_token: 0.0000006
+      cache_read_input_token_cost: 0.000000003
+  - model_name: move-backup
+    litellm_params:
+      model: openrouter/anthropic/claude-haiku-5.5
+      extra_body: {reasoning: {effort: none}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0.0000001
+      output_cost_per_token: 0.0000005
+      cache_read_input_token_cost: 0.00000001
+  - model_name: scene
+    litellm_params:
+      model: openrouter/anthropic/claude-sonnet-5.6
+      extra_body: {reasoning: {effort: low}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0.000002
+      output_cost_per_token: 0.00001
+      cache_read_input_token_cost: 0.0000001
+  - model_name: scene-backup
+    litellm_params:
+      model: openrouter/google/gemini-helium
+      extra_body: {reasoning: {effort: minimal}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0.0000015
+      output_cost_per_token: 0.0000075
+      cache_read_input_token_cost: 0.000000075
+  - model_name: free   # costs nothing
+    litellm_params:
+      model: openrouter/particle-ai/particle-1:free
+      extra_body: {reasoning: {effort: none}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0
+      output_cost_per_token: 0
+  - model_name: free-backup
+    litellm_params:
+      model: openrouter/nvidia/nemotron-3.5-super-vl:free
+      extra_body: {reasoning: {effort: none}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0
+      output_cost_per_token: 0
+
+router_settings:
+  num_retries: 1
+  timeout: 60
+  fallbacks:
+    - move: [move-backup]
+    - free: [free-backup]
+    - scene: [scene-backup, move]
+
+litellm_settings:
+  telemetry: false
+  max_end_user_budget_id: player   # spending limit of one player, created by setup.sh
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  enforce_user_param: true          # no move without a player: otherwise nobody knows who spent it
+  store_prompts_in_spend_logs: false   # stories never go into the log

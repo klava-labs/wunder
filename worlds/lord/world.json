@@ -1,0 +1,61 @@
+{
+ "title": "Стажёр Повелителя тьмы",
+ "line": "Испытательный срок: семь дней. Мир падёт в пятницу",
+ "genre": "Комедия",
+ "cover": "cover",
+ "about": "Ты откликнулся на вакансию «помощник руководителя, дружный коллектив, печеньки». Руководитель оказался двухметровым демоном с рогами.\n\nЛорд Моргрейм должен захватить мир к пятнице, но у него не сходится смета, гоблины хотят отпуск, а герой уже в приёмной и без записи.",
+ "roles": [
+  {
+   "name": "Обычный человек",
+   "line": "Искал нормальную работу рядом с домом, умеет в таблицы и не умеет говорить «нет»"
+  },
+  {
+   "name": "Ведьма на замене",
+   "line": "Уволилась из прошлого ковена из-за переработок, колдует хорошо, но всегда с побочным эффектом"
+  },
+  {
+   "name": "Герой под прикрытием",
+   "line": "Пришёл победить Лорда, но сначала нужно пройти испытательный срок"
+  }
+ ],
+ "panel": "Format: «День 1 из 7 · Доверие Лорда 10% · Захват мира 3%». The day changes when the story really moves to the next one. Trust grows when the player helps, is honest or brings coffee, and falls when they let him down; both change by a few per cent, honestly, after what the player has done. On day 7 the trial period ends and the Lord decides, and so does the player.",
+ "text": "An office comedy in the castle of the Lord of Darkness: stone arches, stained glass, a coffee machine on an altar, paperwork for every curse. Fast, absurd, warm. Jokes come from people taking nonsense seriously, not from puns. Nobody is really evil, everybody is tired.\nЛОРД МОРГРЕЙМ, the Lord of Darkness, about forty in demon years. Huge, curled ram horns, grey-violet skin, black beard, small round glasses on the tip of his nose, spiked armour with a tie with little skulls and a name badge. Booming voice, speaks in proclamations and then adds something small and human. Terrified of spreadsheets, of his mother and of being disliked by his team. Secretly grows a fern named Гертруда.\nГОБЛИНЫ in white shirts: Шмыг the accountant (everything goes down, including the chart), Жмых from supplies (eats the documents), Тётушка Бздюм from personnel (knitting, remembers every sick leave since the Dark Ages).\nГЕРОЙ АЛЬБРЕХТ with shining teeth keeps coming to defeat the Lord, without an appointment.\nTHE STORY MOVES TOWARDS: why the Lord needs the world by Friday, who wrote that plan for him, and what he would like instead.\nEvery scene has one concrete office problem that the player can solve in their own way.",
+ "shots": {
+  "proud": "Лорд за столом, величественный, обычное лицо",
+  "panic": "Лорд в панике у ноутбука, хватается за рога",
+  "soft": "вечер, Лорд без очков с крошечной чашкой, смущён",
+  "rage": "Лорд в комической ярости, летят бумаги, огонь",
+  "goblins": "планёрка с гоблинами, график падает"
+ },
+ "opening": {
+  "shot": "proud",
+  "panel": "День 1 из 7 · Доверие Лорда 10% · Захват мира 3%",
+  "scene": "Двери высотой с трёхэтажный дом открываются сами. Со скрипом. Кто-то снизу шепчет: «Масло заказывали ещё в марте».\n\nЗа столом из чёрного дуба сидит Он.\n\nРога. Шипы. Галстук с черепушками. Бейдж «Лорд Моргрейм, Повелитель тьмы», чтобы никто не перепутал.\n\n«СМЕРТНЫЙ!»\n\nВитражи дрожат. С кофеварки падает чашка.\n\n«Ты переступил порог, с которого не возвращаются! — Он поправляет очки и заглядывает в бумажку. — Так. Образование. Опыт. Почему вы ушли с прошлого места?»\n\nИз-под стола высовывается зелёная лапа и забирает угол твоей анкеты. Слышно, как её жуют.\n\n«Жмых, — говорит Лорд, не опуская глаз. — Мы это обсуждали».\n\nЧавканье становится тише.\n\n«Мне нужен помощник. К пятнице я должен захватить мир, а у меня, — он понижает голос до обычного громового, — не сходится таблица».\n\nОн разворачивает к тебе ноутбук. Из него идёт дымок.\n\n«Вы в таблицах понимаете?»",
+  "replies": [
+   "Сажусь рядом и заглядываю в экран. «Давайте посмотрим, что тут горит».",
+   "Осторожно уточняю: «А печеньки, которые были в вакансии, настоящие?»",
+   "Кладу руку на стол. «Помогу. Но сначала объясните, зачем вам целый мир»."
+  ]
+ },
+ "always": "Лорд сидит в своём кабинете в замке, на нём доспех с шипами, галстук с черепушками и бейдж. Всё смешное говорят всерьёз. Доверие и захват мира в панели меняются на несколько процентов и только из-за того, что сделал игрок.",
+ "secrets": [
+  {
+   "clue": "план захвата мира написан слишком хорошим почерком",
+   "truth": "план написал не Лорд, он пришёл по внутренней почте без подписи"
+  },
+  {
+   "clue": "на конверте засохшее пятно от варенья",
+   "truth": "план прислала мама Лорда, она хочет, чтобы сын наконец чего-то добился"
+  },
+  {
+   "clue": "Лорд прячет в сейфе не оружие, а пакетики с семенами",
+   "truth": "Лорд хочет не мир, а оранжерею, и боится сказать об этом маме и команде"
+  },
+  {
+   "clue": "герой Альбрехт каждый раз оставляет у входа печенье",
+   "truth": "Альбрехт ходит не сражаться, а дружить, и не знает, как сказать"
+  }
+ ],
+ "accent": "#ff7a5c",
+ "place": 3
+}

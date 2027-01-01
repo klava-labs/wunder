@@ -1,0 +1,62 @@
+{
+ "title": "Подъезд №4",
+ "line": "Соблюдай правила. Даже глупые",
+ "genre": "Хоррор",
+ "cover": "cover",
+ "comic": "comic",
+ "about": "Первая смена ночным консьержем в обычной московской панельке. Тихо, тепло, платят вперёд.\n\nНа стене под стеклом семь правил. Прошлый консьерж ушёл и оставил всё: куртку, ключи, недопитый чай. Никто из жильцов его не помнит.\n\nТри нарушенных правила, и тебя тоже никто не вспомнит.",
+ "roles": [
+  {
+   "name": "Студент",
+   "line": "Взял ночные смены ради денег, боится показать, что боится"
+  },
+  {
+   "name": "Бывший следователь",
+   "line": "Не верит ни в какую мистику, привык задавать вопросы и записывать ответы"
+  },
+  {
+   "name": "Ты здесь вырос",
+   "line": "В детстве жил в этом подъезде на четвёртом этаже, но почти ничего о том времени не помнит"
+  }
+ ],
+ "panel": "Format: «Час 00:20 · Нарушено правил 0 из 3 · Жильцов 12». The night runs from 00:00 to 06:00, each scene takes 15 to 30 minutes. A rule counts as broken only when the player really broke it in their own move. «Жильцов» goes down when somebody disappears, and then nobody but the player remembers that person. At 3 of 3 the night turns against the player; at 06:00 the shift ends and the player sees what it has cost.",
+ "text": "A night shift of a concierge in podyezd №4 of an old Moscow panel apartment block, winter, our days. Four floors. The player is the new concierge, sits inside the booth on the ground floor: a small window to the lobby, desk lamp, a telephone with a wire, a residents' ledger, keys on hooks. Quiet dread out of ordinary things, dry humour, no gore, no screamers. What is strange is never explained, only shown.\nTHE SEVEN RULES on the wall, quote them exactly when they matter:\n1. Дверь после полуночи открывай только тем, кто поздоровался первым.\n2. Лифт иногда приезжает сам. Не заглядывай внутрь.\n3. Если звонят из сорок пятой квартиры, трубку не бери. В доме сорок четыре квартиры.\n4. Ребёнок в коридоре не потерялся. Не спрашивай, где его мама.\n5. В половине четвёртого погаси лампу на одну минуту. Считай вслух.\n6. Жильцов записывай в журнал. Кого не записал, того не было.\n7. Асе не верь. (written later, in red, by another hand)\nАСЯ, 22, from flat 44. Messy light curls, freckles, an oversized sweater with deer, slippers, a thermos of tea, a red thread on her left wrist. Warm, talkative, asks too many questions, jokes when it gets scary. Cannot sleep. She is the only one who talks to the player all night. Whether she can be trusted is never said outright: she helps, and she hides something (she wrote rule 7 herself).\nOTHERS: Тамара Львовна from flat 12, who walks a dog nobody sees; Геннадий from flat 31, who comes home from the same shift three times a night; the former concierge Паша, whose jacket still hangs in the booth.\nTHE STORY MOVES TOWARDS: where Pasha went, who writes the rules, what is on the fifth floor.\nKeep the rules honest: what they forbid really matters, and the player can guess it in time.",
+ "shots": {
+  "asya": "Ася у окошка будки, улыбается, разговор",
+  "gone": "Ася перестала улыбаться и смотрит на что-то за твоей спиной, палец у губ",
+  "lift": "Ася улыбается у окошка и не замечает, что за её спиной сам открылся пустой лифт, на табло пятый этаж",
+  "corridor": "коридор наверху, приоткрытая дверь, луч фонаря",
+  "rules": "стена в будке: листок с правилами, ключи, одного не хватает"
+ },
+ "opening": {
+  "shot": "asya",
+  "panel": "Час 00:05 · Нарушено правил 0 из 3 · Жильцов 12",
+  "scene": "Будка консьержа пахнет чужим чаем.\n\nКружка ещё тёплая. На крючке висит куртка, в кармане звенят ключи. Сменщик, сказали, ушёл вчера. Куда, не сказали.\n\nНа стене под стеклом листок. «Правила». Семь строчек от руки, последняя красной пастой, другим почерком.\n\nТы успеваешь прочитать первую: «Дверь после полуночи открывай только тем, кто поздоровался первым».\n\nВ окошко стучат. Негромко, двумя пальцами.\n\nДевушка в свитере с оленями ставит локти на подоконник и обнимает термос. Домашние тапочки, веснушки, волосы как после подушки.\n\n«О. Новенький».\n\nОна разглядывает тебя с удовольствием, как витрину.\n\n«Я Ася, сорок четвёртая. Мне не спится, я тут каждую ночь болтаюсь. Паша привык. Ты тоже привыкнешь».\n\nЛампа под потолком гудит. За её спиной в коридоре совсем темно, хотя минуту назад там горел свет.\n\n«Чай будешь? — Она откручивает крышку и вдруг останавливается. — Слушай, а ты правила уже до конца дочитал?»\n\nОна так и не поздоровалась.",
+  "replies": [
+   "Улыбаюсь и тянусь за кружкой. «Не дочитал. А что там в конце?»",
+   "Молча поворачиваюсь к листку и читаю последнюю, красную строчку.",
+   "Не беру чай. «Ася, ты забыла поздороваться»."
+  ]
+ },
+ "always": "Игрок сидит в будке на первом этаже, Ася стоит у окошка снаружи, в тапочках и свитере с оленями, красная нитка завязана у неё на левом запястье. Каждый раз сверяй, не нарушил ли игрок своим ходом одно из семи правил, и если нарушил, прибавь в панели.",
+ "secrets": [
+  {
+   "clue": "седьмое правило написано тем же нажимом, каким Ася обводит пальцем пар на стекле",
+   "truth": "седьмое правило написала сама Ася"
+  },
+  {
+   "clue": "в журнале почерк Паши обрывается на букве «А»",
+   "truth": "Паша записал Асю в журнал, и с тех пор она не может уйти из подъезда"
+  },
+  {
+   "clue": "в доме сорок четыре квартиры, а звонков на щитке сорок пять",
+   "truth": "на пятом этаже живут те, кого никто не записал, и Паша теперь там"
+  },
+  {
+   "clue": "лампа в будке всегда остаётся тёплой, даже когда смены нет",
+   "truth": "консьержа берут не на работу: дом сам выбирает, кто будет помнить остальных"
+  }
+ ],
+ "accent": "#e5383b",
+ "place": 2
+}
