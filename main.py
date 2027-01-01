@@ -270,6 +270,7 @@ def begin(request: Request, response: Response, me=Depends(me), lang=Depends(ton
     with db() as b:
         user = me["id"] if me else people.newcomer(b, ref)
         if not me: remember(response, request, people.open_session(b, user))
+        if me and w["owner"] == user: engine.memory.forget(f"{user}:{w['id']}")   # an author tries the draft from its own beginning, as a stranger would
         known = engine.memory.met(f"{user}:{w['id']}")
         ride = b.execute("insert into rides(user, world, role, lang) values(?,?,?,?)", (user, w["id"], f"{who['name']}. {who['line']}" if who else "", lang)).lastrowid
         if not known: engine.save(b, ride, None, doc["opening"])
@@ -441,8 +442,8 @@ def agent_plays(me, world, story, say):
         parts = [json.loads(x) for x in move(story, me, say, False, None, None).lines]
         if not parts or "done" not in parts[-1]: no(502, str(next((p for p in parts if "stop" in p or "error" in p), "no_scene")))
     t = one_ride(story, me)["turns"]
-    if not t: list(move(story, me, None, False, None, None).lines); t = one_ride(story, me)["turns"]   # the characters know this player and speak first
-    return {"story": story, **{k: t[-1][k] for k in ("panel", "scene", "inner", "replies", "ending")}} if t else {"story": story, "scene": "", "replies": []}
+    if not t: list(move(story, me, None, False, None, None).lines); t = one_ride(story, me)["turns"] or no(502, "no_scene")   # the characters know this player and speak first
+    return {"story": story, **{k: t[-1][k] for k in ("panel", "scene", "inner", "replies", "ending")}}
 
 
 agents.plays = agent_plays

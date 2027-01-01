@@ -508,6 +508,12 @@ def test_an_agent_makes_and_plays_a_world(new, model):
     assert [x["title"] for x in json.loads(call(c, key, "my_worlds"))] == ["Мой мир"] and me.get("/api/keys").json()[0]["used"]
 
 
+def test_an_agent_plays_the_same_draft_again(new, model):
+    me = join(new()); key = me.post("/api/keys", json={"name": "x"}).json()["key"]; c = new(); w = draft(me, pictures=False)
+    first = json.loads(call(c, key, "play", world=w)); call(c, key, "play", world=w, story=first["story"], say="Машу рукой")
+    again = json.loads(call(c, key, "play", world=w)); assert again["story"] != first["story"] and "Море шумит" in again["scene"]   # a draft is tried from its own beginning
+
+
 def test_a_key_opens_only_its_own_door(new):
     a, b = join(new()), join(new(), email="b@example.com"); w = draft(a); key = b.post("/api/keys", json={"name": "x"}).json()["key"]; c = new()
     assert call(c, key, "read_world", world=w).startswith("ERROR") and call(c, "wunder_guess", "my_worlds").startswith("ERROR")
