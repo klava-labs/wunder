@@ -19,7 +19,7 @@ function ambience(kind) {
 }
 
 // parts: {h, tool, press, T, api, picture(turn) -> url, before(turn) -> url, next(turn), choose(text) -> Promise of the next turn, kind}
-export function cinema(turn, { h, tool, press, T, api, picture, before, next, choose, kind }) {
+export function cinema(turn, { h, tool, press, T, api, picture, before, next, choose, kind, thinks }) {
   const box = h('section', { class: 'cinema', 'aria-label': T.play_scene, tabindex: '-1' }), frame = h('div', { class: 'film' }), who = h('p', { class: 'who' }), words = h('p', { class: 'words', 'aria-live': 'polite' });
   const bar = h('div', { class: 'passed' }, h('i')), answers = h('div', { class: 'answers' }), audio = new Audio();
   let open = true, run = 0, url = '', sizes = 0;
@@ -47,7 +47,7 @@ export function cinema(turn, { h, tool, press, T, api, picture, before, next, ch
       const l = lines[n]; if (n >= Math.min(3, lines.length / 3)) show(picture(t));
       await fetch(`/sound/${t.id}/${n}`).catch(() => {});   // the line is being spoken, wait for it
       if (!open || mine !== run) return;
-      who.textContent = l.inner ? T.thinks : l.who === '?' ? '' : l.who; words.className = l.inner ? 'words inner' : l.who ? 'words speech' : 'words'; words.textContent = l.text;
+      who.textContent = l.inner ? thinks : l.who === '?' ? '' : l.who; words.className = l.inner ? 'words inner' : l.who ? 'words speech' : 'words'; words.textContent = l.text;
       bar.firstChild.style.width = `${(n + 1) / lines.length * 100}%`;
       if (n + 1 < lines.length) fetch(`/sound/${t.id}/${n + 1}`).catch(() => {});
       await speak(t.id, n, l.text); show(n >= lines.length / 3 - 1 ? picture(t) : null);

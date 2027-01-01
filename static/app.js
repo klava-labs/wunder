@@ -3,8 +3,8 @@ import { cinema } from './cinema.js';
 
 const app = document.getElementById('app');
 const PATHS = {
-  back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pen: 'M4 20l1-4L16 5l3 3L8 19l-4 1z', up: 'M12 19V5M6 11l6-6 6 6', play: 'M7 4.5l12 7.5-12 7.5z', pause: 'M8 5v14M16 5v14', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', bin: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12', plus: 'M12 5v14M5 12h14', down: 'M7 10l5 5 5-5',
-  worlds: 'M4 5h7v14H4zM15 5h5v14h-5z', stories: 'M5 4h14v16l-7-4-7 4z', undo: 'M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-3', memory: 'M6 4h12v16H6zM9 9h6M9 13h4', close: 'M6 6l12 12M18 6L6 18',
+  back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pen: 'M4 20l1-4L16 5l3 3L8 19l-4 1z', up: 'M12 19V5M6 11l6-6 6 6', film: 'M4 9h16v11H4zM4 9l1-4 15-1 0 5M9 4.7L8 9M14 4.3L13 9', play: 'M7 4.5l12 7.5-12 7.5z', pause: 'M8 5v14M16 5v14', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', bin: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12', plus: 'M12 5v14M5 12h14', down: 'M7 10l5 5 5-5',
+  copy: 'M9 9h11v11H9zM5 15V4h11', worlds: 'M4 5h7v14H4zM15 5h5v14h-5z', stories: 'M5 4h14v16l-7-4-7 4z', undo: 'M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-3', memory: 'M6 4h12v16H6zM9 9h6M9 13h4', close: 'M6 6l12 12M18 6L6 18',
 };
 const cookie = document.cookie.match(/(?:^|; )lang=(en|ru)/)?.[1];
 const lang = cookie ?? (navigator.language.startsWith('ru') ? 'ru' : 'en'), T = WORDS[lang];
@@ -63,7 +63,7 @@ addEventListener('click', e => {
   if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); go(a.getAttribute('href')); }
 });
 
-const ROUTES = [[/^\/$/, home], [/^\/w\/([a-z0-9-]+)$/, world], [/^\/play\/(\d+)$/, play], [/^\/my$/, mine], [/^\/create$/, edit], [/^\/edit\/([a-z0-9-]+)$/, edit],
+const ROUTES = [[/^\/$/, home], [/^\/w\/([a-z0-9-]+)$/, world], [/^\/play\/(\d+)$/, play], [/^\/my$/, mine], [/^\/create$/, create], [/^\/create\/([a-z0-9-]+)$/, create],
   [/^\/login$/, login], [/^\/join$/, join], [/^\/me$/, profile]];
 let visit = 0;
 async function show() {
@@ -74,7 +74,7 @@ async function show() {
   try { rides = me ? await api('/rides') : []; out = await page(...(path.match(pattern) ?? []).slice(1)); }
   catch (e) { out = e.code === 401 ? (go('/login?next=' + encodeURIComponent(path)), null) : site(h('h1', {}, e.message), h('div', { class: 'actions' }, link('/', { class: 'button' }, T.home))); }
   if (now !== visit || !out) return;
-  app.replaceChildren(out); scrollTo(0, 0); app.dispatchEvent(new Event('shown'));
+  app.replaceChildren(out); scrollTo(0, 0); if (location.hash) document.querySelector(location.hash)?.scrollIntoView(); app.dispatchEvent(new Event('shown'));
 }
 function name(title) { document.title = title ? `${title} – Wunder` : 'Wunder'; }
 
@@ -86,7 +86,7 @@ function site(...kids) {
   return h('div', { class: 'site' },
     h('nav', { class: 'rail', 'aria-label': T.menu }, link('/', { class: 'logo' }, 'Wunder'),
       places.map(([p, i, label]) => link(p, { class: 'go', 'aria-current': at(p) }, icon(i), label)),
-      h('div', { class: 'recent' }, recent.length > 0 && h('h2', {}, T.recent), recent.map(r => link(`/play/${r.id}`, {}, h('img', { src: media(r.world, 'cover'), alt: '' }), h('div', {}, h('b', {}, r.title), h('span', {}, r.last))))),
+      h('div', { class: 'recent' }, recent.length > 0 && h('h2', {}, T.recent), recent.map(r => link(`/play/${r.id}`, {}, r.cover === 'none' ? h('i', { class: 'blank' }) : h('img', { src: media(r.world, r.cover), alt: '' }), h('div', {}, h('b', {}, r.title), h('span', {}, r.last))))),
       h('div', { class: 'foot' }, press('go', () => speak(lang === 'en' ? 'ru' : 'en'), T.other_language), account)),
     h('main', {}, ...kids),
     h('nav', { class: 'tabs', 'aria-label': T.menu }, places.map(([p, i, label]) => link(p, { 'aria-current': at(p) }, icon(i), label))));
@@ -104,11 +104,12 @@ function paragraph(text) {
   return h('p', {}, told.flatMap((t, n) => [t, said[n] && h('span', { class: 'speech' }, said[n])]));
 }
 const paragraphs = text => text.split(/\n+/).filter(t => t.trim());
-const poster = w => link(`/w/${w.id}`, { class: 'poster' }, h('img', { src: media(w.id, w.cover), alt: '', loading: 'lazy' }),
-  h('b', {}, w.title), h('span', {}, w.line), w.by && h('span', {}, w.public ? T.made_by(w.by) : T.only_you));
+const poster = w => link(`/w/${w.id}`, { class: 'poster' }, w.cover === 'none' ? h('i', { class: 'blank' }, w.title || T.b.untitled) : h('img', { src: media(w.id, w.cover), alt: '', loading: 'lazy' }),
+  h('b', {}, w.title || T.b.untitled), h('span', {}, w.line), w.by && h('span', {}, w.public ? T.made_by(w.by) : T.only_you));
 
-async function start(world, role, said) {
+async function start(world, role, said, sex) {
   const { id } = await api('/rides', { method: 'POST', body: { world, role, ref: ref() } });
+  if (sex !== undefined) await api('/sex', { method: 'POST', body: { sex } });
   await refresh(); first = said ?? null; go(`/play/${id}`);
 }
 let first = null;   // what was answered before the story opened
@@ -157,16 +158,18 @@ async function world(id) {
   const error = h('p', { class: 'error', role: 'alert' });
   const begin = async e => {
     e.preventDefault(); const button = e.submitter; button.disabled = true;
-    try { await start(id, new FormData(e.target).get('role') ?? ''); } catch (x) { error.textContent = x.message; button.disabled = false; }
+    try { const d = new FormData(e.target); await start(id, d.get('role') ?? '', null, d.get('sex') ?? ''); } catch (x) { error.textContent = x.message; button.disabled = false; }
   };
   const share = press('plain', async () => { await navigator.clipboard.writeText(`${location.origin}/w/${id}${me?.code ? `?ref=${me.code}` : ''}`); share.textContent = T.copied; }, T.copy);
+  const complain = press('plain', async () => { const why = prompt(T.report_why); if (why !== null) { await api(`/worlds/${id}/report`, { method: 'POST', body: { why } }); complain.textContent = T.reported; complain.disabled = true; } }, T.report);
   const drop = press('plain', async () => { if (drop.dataset.sure) { await api(`/worlds/${id}`, { method: 'DELETE' }); go('/'); } else { drop.dataset.sure = 1; drop.textContent = T.delete_sure; } }, T.delete_world);
-  return site(h('div', { class: 'world' }, h('img', { src: media(id, w.cover), alt: '' }),
+  return site(h('div', { class: 'world' }, w.cover === 'none' ? h('i', { class: 'blank' }, w.title) : h('img', { src: media(id, w.cover), alt: '' }),
     h('form', { onsubmit: begin }, h('h1', {}, w.title), h('p', { class: 'line' }, w.line), h('p', { class: 'of' }, h('span', {}, w.genre), w.by && h('span', {}, T.made_by(w.by))), h('p', { class: 'about' }, w.about),
       w.roles.length > 0 && h('fieldset', {}, h('legend', {}, T.who), w.roles.map((r, n) => h('label', { class: 'role' },
         h('input', { type: 'radio', name: 'role', value: r.name, checked: n === 0 }), h('b', {}, r.name), h('span', {}, r.line)))),
+      h('fieldset', {}, h('legend', {}, T.sex), h('div', { class: 'pair' }, [['m', T.man], ['f', T.woman]].map(([v, label]) => h('label', {}, h('input', { type: 'radio', name: 'sex', value: v, checked: (me?.sex || 'm') === v }), h('span', {}, label))))),
       error, h('div', { class: 'actions' }, w.last && link(`/play/${w.last}`, { class: 'button' }, T.go_on), h('button', { class: w.last ? 'button second' : 'button' }, w.last ? T.again : T.play), share,
-        w.mine && link(`/edit/${id}`, { class: 'button second' }, T.edit_world), w.mine && drop),
+        w.mine && link(`/create/${id}`, { class: 'button second' }, T.edit_world), w.mine && drop, !w.mine && w.by && member() && complain),
       h('section', { class: 'prologue' }, h('h2', {}, T.beginning), paragraphs(w.opening.scene).slice(0, 7).map(paragraph)))));
 }
 
@@ -190,23 +193,35 @@ async function play(id) {
     shown = t; if (!t) return;
     picture(t.art === 'ready' ? `/art/${t.id}` : media(w.id, t.shot));
     watchButton.hidden = !t;
-    status.replaceChildren(...(t.art === 'drawing' ? [T.drawing] : t.art !== 'ready' && ride.draws && t.said ? [press('', () => draw(t), icon('image'), T.draw)] : []));
+    status.replaceChildren(...(t.art === 'drawing' ? [T.crew[t.crew?.stage ?? 'plan'] + (t.crew?.note ? `: ${t.crew.note}` : '')] : t.art === 'ready' && t.said ? [tool(T.how_made, 'film', () => making(t))] : t.art !== 'ready' && ride.draws && t.said ? [press('', () => draw(t), icon('image'), T.draw)] : []));
   };
   const watch = async t => {   // a picture takes about a minute, the reading goes on meanwhile
     while (t.art === 'drawing' && frame.isConnected) {
       await new Promise(r => setTimeout(r, 2500));
       const r = await fetch(`/art/${t.id}`).catch(() => null);
-      if (r && r.status !== 202) { t.art = r.ok ? 'ready' : ''; if (shown === t) look(t); }
+      if (!r) continue;
+      if (r.status === 202) t.crew = await r.json().catch(() => null); else t.art = r.ok ? 'ready' : '';
+      if (shown === t) look(t);
     }
   };
   const draw = async t => { t.art = (await api(`/art/${t.id}`, { method: 'POST' })).art; look(t); watch(t); };
   const rehearse = t => { if (ride.speaks && localStorage.aloud) api(`/sound/${t.id}`, { method: 'POST' }).then(() => fetch(`/sound/${t.id}/0`)).catch(() => {}); };   // who listens once gets the next scene ready in advance
-  const film = () => (localStorage.aloud = 1) && cinema(shown, { h, tool, press, T, api, kind: w.ambience,
+  const film = () => (localStorage.aloud = 1) && cinema(shown, { h, tool, press, T, api, kind: w.ambience, thinks: w.thinker ? T.thinker(w.thinker) : T.thinks,
     picture: t => t.art === 'ready' ? `/art/${t.id}` : media(w.id, t.shot),
     before: t => { const p = turns[turns.indexOf(t) - 1]; return p && (p.art === 'ready' ? `/art/${p.id}` : media(w.id, p.shot)); },
     next: t => turns[turns.indexOf(t) + 1],
     choose: async text => { const last = turns.at(-1); await move(text); return turns.at(-1) !== last && turns.at(-1); } });
   const watchButton = h('button', { type: 'button', class: 'button film-button', hidden: true, onclick: film }, icon('play'), T.play_scene);
+  // How the frame was made: the plan of the director, the takes, and what the inspector did not like
+  const making = async t => {
+    const m = await api(`/art/${t.id}`).catch(() => null), close = tool(T.close, 'close', () => sheet.remove());
+    const line = (k, v) => v && v !== 'none' && [h('dt', {}, T.plan[k]), h('dd', {}, v)];
+    const sheet = h('section', { class: 'memory', 'aria-label': T.how_made, onkeydown: e => { if (e.key === 'Escape') close.click(); } }, h('header', {}, h('h2', {}, T.how_made), close),
+      h('div', {}, !m ? h('p', { class: 'lead' }, T.made_before) : [h('p', { class: 'lead' }, T.made_in(m.takes.length, m.seconds)),
+        h('ol', { class: 'takes' }, m.takes.map((p, n) => h('li', {}, h('b', {}, n === m.chosen ? T.take_shown(n + 1) : T.take(n + 1)), (p ?? []).length ? p.map(x => h('span', {}, x.say || x.what)) : h('span', {}, T.clean)))),
+        h('dl', {}, ['moment', 'camera', 'light'].map(k => line(k, m.plan[k])))]));
+    side.append(sheet); close.focus();
+  };
   const gallery = () => {
     const all = turns.filter(t => t.art === 'ready'), close = tool(T.close, 'close', () => sheet.remove());
     const sheet = h('section', { class: 'memory', 'aria-label': T.pictures, onkeydown: e => { if (e.key === 'Escape') close.click(); } }, h('header', {}, h('h2', {}, T.pictures), close),
@@ -233,7 +248,8 @@ async function play(id) {
   const write = (e, text) => e.replaceChildren(...paragraphs(text).map(paragraph));
   let panel = '';
   const meter = text => { panel = text; meterBox.replaceChildren(...text.split(' · ').filter(Boolean).map(t => h('span', {}, t))); };
-  const aloud = (e, inner) => inner && e.append(h('p', { class: 'inner' }, h('span', {}, T.thinks), inner));
+  const finale = (e, ending) => e.append(h('div', { class: 'finale' }, h('span', {}, T.ending), h('b', {}, ending), link(`/w/${w.id}`, { class: 'button second' }, T.another_ending)));
+  const aloud = (e, inner) => inner && e.append(h('p', { class: 'inner' }, h('span', {}, w.thinker ? T.thinker(w.thinker) : T.thinks), inner));
   const offer = (list, again) => {
     const wishes = h('div', { class: 'chips', hidden: true }, Object.entries(T.wishes).map(([k, label]) => press('', () => move(null, true, k || undefined), label)));
     const open = press('plain', () => { wishes.hidden = !wishes.hidden; open.setAttribute('aria-expanded', String(!wishes.hidden)); roll.scrollTop = roll.scrollHeight; }, T.rewrite);
@@ -268,19 +284,20 @@ async function play(id) {
       for (let part; !(part = await reader.read()).done;) {
         const ready = (rest + part.value).split('\n'); rest = ready.pop();
         for (const e of ready.map(JSON.parse)) {
+          if (e.stop) throw Object.assign(Error(), { stop: e.stop });
           if (e.error) throw Error(e.error);
           if (e.said) line.querySelector('p').textContent = said = e.said;
           if (e.panel) meter(e.panel);
           if (e.text) { wait.remove(); write(page, text += e.text); }
           if (e.again) { text = ''; write(page, ''); page.before(wait); }
-          if (e.done) { done = true; lastTurn = e.done.id; wait.remove(); write(page, e.done.scene); aloud(page, e.done.inner); if (redo) turns.pop(); turns.push({ ...e.done, said: said ?? seen?.said ?? '', place: page }); look(turns.at(-1)); watch(turns.at(-1)); rehearse(turns.at(-1)); meter(e.done.panel); offer(e.done.replies, !!said || redo); }
+          if (e.done) { done = true; lastTurn = e.done.id; wait.remove(); write(page, e.done.scene); aloud(page, e.done.inner); if (redo) turns.pop(); turns.push({ ...e.done, said: said ?? seen?.said ?? '', place: page }); look(turns.at(-1)); watch(turns.at(-1)); rehearse(turns.at(-1)); if (e.done.ending) finale(page, e.done.ending); meter(e.done.panel); offer(e.done.replies, !!said || redo); }
         }
       }
       if (!done) throw Error();
-    } catch {
+    } catch (x) {
       story.replaceChildren(...kept); look(seen); meter(meant); replies.replaceChildren(...offers);
       for (const e of story.children) e.classList.remove('old');
-      say(T.lost_line, 'note');
+      say(x.stop ? T.stopped(T.rules[x.stop]) : T.lost_line, 'note');
       if (said) box.value = said; else if (!redo) replies.replaceChildren(press('button', () => move(null), T.try_again));
       roll.scrollTop = roll.scrollHeight;
     } finally { story.style.minHeight = ''; busy = false; typed(); }
@@ -311,7 +328,7 @@ async function play(id) {
   if (info.comic && lang === 'ru' && ride.turns.length) story.append(h('img', { class: 'comic', src: media(w.id, info.comic), alt: T.comic }));
   ride.turns.forEach((t, n) => {
     const e = [t.said && answer(t.said, ride.turns[n - 1]?.id), scene()]; write(e[1], t.scene); aloud(e[1], t.inner);
-    turns.push({ ...t, place: e[1] });
+    turns.push({ ...t, place: e[1] }); if (t.ending) finale(e[1], t.ending);
     if (n < ride.turns.length - 1) e.forEach(x => x && x.classList.add('old'));
   });
   const end = ride.turns.at(-1); lastTurn = end?.id ?? null;
@@ -339,7 +356,7 @@ async function play(id) {
     if (/^[123]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !/TEXTAREA|INPUT/.test(document.activeElement.tagName)) (document.querySelectorAll('.cinema .answers button:not(.again)')[e.key - 1] ?? (document.querySelector('.cinema') ? null : replies.querySelectorAll('.send')[e.key - 1]))?.click();
   };
   addEventListener('keydown', keys);
-  frame.append(status, link(`/w/${w.id}`, { class: 'icon', 'aria-label': T.leave, title: T.leave }, icon('back')), ride.draws && tool(T.pictures, 'grid', gallery, 'icon right'), ride.speaks && watchButton);
+  frame.append(status, window === top ? link(`/w/${w.id}`, { class: 'icon', 'aria-label': T.leave, title: T.leave }, icon('back')) : '', ride.draws && tool(T.pictures, 'grid', gallery, 'icon right'), ride.speaks && watchButton);
   return h('div', { class: 'play' }, frame, side);
 }
 
@@ -414,6 +431,18 @@ function join() {
     h('p', { class: 'aside' }, T.have_account, ' ', link('/login' + location.search, {}, T.sign_in))));
 }
 
+// Keys for agents: the key is shown once, the site keeps only its print
+async function agents() {
+  const A = T.agents, list = h('div'), out = h('div'), url = `${location.origin}/mcp`;
+  const code = text => { const b = tool(T.copy_code, 'copy', async () => { await navigator.clipboard.writeText(text); b.title = T.copied; }); return h('div', { class: 'code' }, h('code', {}, text), b); };
+  const draw = async () => list.replaceChildren(...(await api('/keys')).map(k => h('div', { class: 'key' }, h('b', {}, k.name), h('span', {}, k.used ? A.used(k.used.slice(0, 10)) : A.unused), tool(A.drop, 'bin', async () => { await api(`/keys/${k.id}`, { method: 'DELETE' }); draw(); }))));
+  await draw();
+  return h('section', { class: 'part wide', id: 'agents' }, h('h2', {}, A.title), h('p', {}, A.about), list, sender(async d => {
+    const { key } = await api('/keys', { method: 'POST', body: { name: d.get('name') } }); draw();
+    out.replaceChildren(h('p', {}, A.once), h('h3', {}, 'Claude Code'), code(`claude mcp add --transport http wunder ${url} --header "Authorization: Bearer ${key}"`), h('h3', {}, A.others), code(JSON.stringify({ mcpServers: { wunder: { url, headers: { Authorization: `Bearer ${key}` } } } })), h('p', {}, A.say));
+  }, A.make, field(A.name, { name: 'name', maxlength: '40', placeholder: 'Claude Code' })), out);
+}
+
 // -- profile ------------------------------------------------------------------
 
 async function profile() {
@@ -426,6 +455,7 @@ async function profile() {
       field(T.call_you, { name: 'name', value: me.name, required: true, minlength: '2', maxlength: '30' }))),
     h('section', { class: 'part' }, sender(async d => { await api('/me', { method: 'PATCH', body: { about: d.get('about') } }); await refresh(); return T.about_saved; }, T.save,
       field(T.about_you, { tag: 'textarea', name: 'about', maxlength: '600', placeholder: T.about_you_hint, value: me.about }, T.about_you_why))),
+    await agents(),
     h('section', { class: 'part' }, h('h2', {}, T.change_password), sender(async (d, f) => { await api('/me', { method: 'PATCH', body: Object.fromEntries(d) }); f.reset(); return T.password_changed; }, T.change_password,
       field(T.old_password, { type: 'password', name: 'old', autocomplete: 'current-password', required: true }), field(T.new_password, { type: 'password', name: 'new', autocomplete: 'new-password', required: true, minlength: '8' }, T.eight))),
     h('section', { class: 'part' }, h('h2', {}, T.leave_for_good), h('p', {}, T.leave_about),
@@ -434,44 +464,11 @@ async function profile() {
 
 // -- a world of your own -----------------------------------------------------------------
 
-async function edit(id) {
+const ctx = { h, icon, tool, press, link, api, explain, media, go, site, T };
+async function create(id) {
   if (!member()) throw Object.assign(Error(), { code: 401 });
-  const w = id ? await api(`/worlds/${id}`) : null, old = w?.edit;
-  if (id && !old) throw Error(T.errors.not_yours);
-  name(id ? w.title : T.new_world);
-  const pick = (cls, label, src) => {
-    const input = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', 'aria-label': label }), e = h('label', { class: 'pick ' + cls }, h('span', {}, label), input);
-    const set = url => { e.querySelector('img')?.remove(); e.append(h('img', { src: url, alt: '' })); };
-    if (src) set(src);
-    input.onchange = () => input.files[0] && set(URL.createObjectURL(input.files[0])); e.file = () => input.files[0]; return e;
-  };
-  const shots = h('div'), cover = pick('cover', T.f_cover, id && media(id, 'cover'));
-  const add = (when = '', src) => {
-    const p = pick('', T.f_picture, src), t = h('input', { type: 'text', value: when, maxLength: 200, placeholder: T.f_when_example, 'aria-label': T.f_when });
-    const row = h('div', { class: 'shot' }, p, h('label', { class: 'field' }, h('span', {}, T.f_when), t), tool(T.remove_picture, 'bin', () => row.remove()));
-    row.data = () => ({ file: p.file(), when: t.value, src }); shots.append(row);
-  };
-  if (old) Object.entries(old.shots).forEach(([k, when]) => add(when, media(id, k))); else add();
-  const save = async d => {
-    const rows = [...shots.children].map(r => r.data()), form = new FormData();
-    if (rows.some(r => !r.file && !r.src)) throw Error(T.picture_missing);
-    // the server takes the whole set of pictures, so the old ones are sent along with the new
-    for (const r of rows) form.append('shots', r.file ?? await (await fetch(r.src)).blob(), r.file?.name ?? 'old.jpg');
-    if (cover.file()) form.append('cover', cover.file());
-    form.append('id', id ?? '');
-    form.append('doc', JSON.stringify({ ...Object.fromEntries(['title', 'line', 'genre', 'about', 'text', 'scene'].map(k => [k, d.get(k)])), replies: d.getAll('reply'), shots: rows.map(r => r.when), public: d.has('public') }));
-    go(`/w/${(await api('/worlds', { method: 'POST', form })).id}`);
-  };
-  return site(h('div', { class: 'form wide' }, h('h1', {}, id ? T.edit_title : T.new_world),
-    sender(save, id ? T.save : T.make,
-      cover,
-      field(T.f_title, { name: 'title', required: true, maxlength: '50', value: w?.title }), field(T.f_line, { name: 'line', required: true, maxlength: '90', value: w?.line }, T.f_line_hint),
-      field(T.f_genre, { name: 'genre', required: true, maxlength: '24', value: w?.genre }), field(T.f_about, { tag: 'textarea', name: 'about', maxlength: '1500', value: w?.about }, T.f_about_hint),
-      field(T.f_text, { tag: 'textarea', name: 'text', required: true, maxlength: '8000', placeholder: T.f_text_example, value: old?.text }, T.f_text_hint),
-      field(T.f_scene, { tag: 'textarea', name: 'scene', required: true, maxlength: '3000', value: w?.opening.scene }, T.f_scene_hint),
-      h('fieldset', {}, h('legend', {}, T.f_replies), [0, 1, 2].map(n => field(T.f_reply[n], { name: 'reply', required: true, maxlength: '200', value: w?.opening.replies[n] }))),
-      h('fieldset', {}, h('legend', {}, T.f_pictures), shots, press('button second', () => shots.children.length < 6 && add(), icon('plus'), T.add_picture)),
-      h('br'), h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'public', checked: !!w?.public }), h('span', {}, T.f_public)))));
+  const { build, choose } = await import('./builder.js'); name(T.create);
+  return id ? build(ctx, id) : choose(ctx, (await api('/worlds')).filter(w => w.mine));
 }
 
 await refresh().catch(() => {});

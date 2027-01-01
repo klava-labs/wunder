@@ -19,6 +19,9 @@ create table if not exists rides(
 create table if not exists turns(
     id integer primary key, ride integer not null references rides on delete cascade, said text, shot text not null, panel text not null,
     scene text not null, replies text not null, memory integer, notes text not null default '');
+create table if not exists reports(world text not null references worlds on delete cascade, user integer not null references users on delete cascade, why text not null, primary key(world, user));
+create table if not exists keys(token text primary key, user integer not null references users on delete cascade, name text not null, created text not null default current_timestamp, used text);
+create table if not exists costs(at text not null default current_timestamp, user text not null, what text not null, tokens_in integer not null default 0, tokens_out integer not null default 0, usd real not null);   -- what the place really spends
 create index if not exists turns_ride on turns(ride);
 create index if not exists rides_user on rides(user);
 """
@@ -39,5 +42,6 @@ def create():
     DATA.chmod(0o700)   # people's emails live here
     with base() as b:
         b.executescript(SCHEMA)
-        for table, column in (("turns", "notes"), ("turns", "inner"), ("turns", "art"), ("users", "mode"), ("users", "about"), ("rides", "style"), ("rides", "fixes"), ("rides", "lang"), ("rides", "root"), ("rides", "voices")):   # files made by earlier versions
+        for table, column in (("turns", "notes"), ("turns", "inner"), ("turns", "art"), ("users", "mode"), ("users", "about"), ("users", "sex"), ("rides", "style"), ("rides", "fixes"), ("rides", "lang"), ("rides", "root"), ("rides", "voices"),
+                              ("worlds", "draft"), ("worlds", "verdict"), ("worlds", "held"), ("turns", "ending")):   # files made by earlier versions
             if column not in [c["name"] for c in b.execute(f"pragma table_info({table})")]: b.execute(f"alter table {table} add column \"{column}\" text not null default ''")

@@ -117,9 +117,11 @@
    ],
    "inner": "Didn't run. DIDN'T RUN! Please don't ask about the fern on the windowsill."
   },
-  "inner": "Format: \"thoughts: ...\", one or two short sentences in the first person, what the Lord really thinks right now, in his own voice. Out loud he thunders, inside he worries: about being liked, about the fern, about his mother, about the spreadsheet. The funnier the contrast with what he has just said or done, the better. It never explains the plot and never repeats the words. In the scene nobody knows or mentions these thoughts."
+  "inner": "Format: \"thoughts: ...\", one or two short sentences in the first person, what the Lord really thinks right now, in his own voice. Out loud he thunders, inside he worries: about being liked, about the fern, about his mother, about the spreadsheet. The funnier the contrast with what he has just said or done, the better. It never explains the plot and never repeats the words. In the scene nobody knows or mentions these thoughts.",
+  "thinker": "The Lord"
  },
  "inner": "Format: \"мысли: ...\", one or two short sentences in the first person, what the Lord really thinks right now, in his own voice. Out loud he thunders, inside he worries: about being liked, about the fern, about his mother, about the spreadsheet. The funnier the contrast with what he has just said or done, the better. It never explains the plot and never repeats the words. In the scene nobody knows or mentions these thoughts.",
  "style": "a bright comedy TV anime with thick black outlines, flat saturated colours, purple, red and gold, exaggerated faces",
- "ambience": "fire"
+ "ambience": "fire",
+ "thinker": "Лорд"
 }

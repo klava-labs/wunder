@@ -55,6 +55,14 @@ model_list:
       api_base: os.environ/OPENROUTER_API_BASE
       input_cost_per_token: 0
       output_cost_per_token: 0
+  - model_name: crew   # director and inspector of the pictures: it has to see and to think a little. Costs nothing
+    litellm_params:
+      model: openrouter/particle-ai/particle-1:free
+      extra_body: {reasoning: {effort: low}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   - model_name: free-backup
     litellm_params:
       model: openrouter/nvidia/nemotron-3.5-super-vl:free
@@ -72,6 +80,7 @@ router_settings:
     - move: [move-backup]
     - free: [free-backup]
     - free-deep: [free]
+    - crew: [free-backup]
     - scene: [scene-backup, move]
 
 litellm_settings:

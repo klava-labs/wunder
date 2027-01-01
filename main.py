@@ -1,14 +1,13 @@
 """Wunder: http://127.0.0.1:8100. Start with ./start.sh, which also brings up the model gateway."""
-import io, json, os, queue, random, re, secrets, threading
+import json, os, queue, random, re, secrets, threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Body, Cookie, Depends, FastAPI, File, Form, Header, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-from PIL import Image
-
-import artist, base, engine, people, sound
+import agents, artist, base, builder, engine, guard, people, sound
 from base import base as db
 from people import COOKIE, no
 
@@ -17,7 +16,7 @@ GUEST_MOVES = 5
 PAID = os.getenv("WUNDER_PAID") == "1"   # modes that cost money are off until the owner turns them on
 SHELVES = (HERE / "worlds", HERE / "more")   # our worlds; more/ stays out of the repository
 KEYS = ("title", "line", "genre")
-casting = threading.Lock()
+casting, pool = threading.Lock(), ThreadPoolExecutor(8)
 
 
 def tongue(lang: str = Cookie(None), accept_language: str = Header("")):
@@ -43,10 +42,11 @@ def sync_worlds():
 @asynccontextmanager
 async def life(app):
     base.create(); sync_worlds(); engine.start()
-    yield
+    async with door.run(): yield
 
 
 app = FastAPI(lifespan=life, docs_url=None, redoc_url=None, openapi_url=None)
+mcp, door = agents.routes(); app.router.routes.extend(mcp)
 
 
 @app.middleware("http")
@@ -58,7 +58,7 @@ async def doorman(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; style-src 'self'; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; style-src 'self'; frame-ancestors 'self'"
     return response
 
 
@@ -83,13 +83,20 @@ def set_mode(me=Depends(me), mode=Body(embed=True)):
     with db() as b: b.execute("update users set mode=? where id=?", (mode, me["id"]))
 
 
+@app.post("/api/sex")
+def set_sex(me=Depends(me), sex=Body(embed=True)):
+    """How the stories speak about the player. Russian cannot do without it."""
+    if not me: no(401, "start_first")
+    with db() as b: b.execute("update users set sex=? where id=?", (sex if sex in ("m", "f") else "", me["id"]))
+
+
 @app.get("/api/me")
 def get_me(me=Depends(me)):
     if not me: return None
     with db() as b:
         came = b.execute("select count(*) from users where came_from=? and email is not null", (me["id"],)).fetchone()[0]
         moves = b.execute("select count(distinct memory) from turns join rides on rides.id=ride join users on users.id=rides.user where came_from=? and said is not null", (me["id"],)).fetchone()[0]
-    return {"name": me["name"], "email": me["email"], "code": me["code"], "guest": not me["email"], "about": me["about"], "came": came, "moves": moves,
+    return {"name": me["name"], "email": me["email"], "code": me["code"], "guest": not me["email"], "about": me["about"], "sex": me["sex"], "came": came, "moves": moves,
             "mode": mode_of(me), "modes": [{"id": k, "paid": bool(m.get("paid"))} for k, m in modes().items()]}
 
 
@@ -133,12 +140,13 @@ def leave(response: Response, me=Depends(member), password=Body("", embed=True))
 
 def find_world(world, me):
     with db() as b: w = b.execute("select worlds.*, name from worlds left join users on users.id=owner where worlds.id=?", (world,)).fetchone()
-    if not w or not (w["public"] or me and w["owner"] == me["id"]): no(404, "no_world")
-    return w, json.loads(w["doc"])
+    own = bool(w and me and w["owner"] == me["id"])
+    if not w or not (w["public"] or own): no(404, "no_world")
+    return w, builder.finish(builder.draft(w) if own else json.loads(w["doc"]))   # authors play their draft
 
 
 def card(w, doc, me, players=0):
-    return {"id": w["id"], **{k: doc[k] for k in KEYS}, "cover": doc["cover"], "wide": next(iter(doc["shots"])), "accent": doc.get("accent", "#e0a94a"), "by": w["name"],
+    return {"id": w["id"], **{k: doc[k] for k in KEYS}, "cover": doc["cover"], "wide": next(iter(doc["shots"])), "kind": doc.get("kind", "story"), "tags": doc.get("tags", []), "accent": doc.get("accent", "#e0a94a"), "by": w["name"],
             "mine": bool(me and w["owner"] == me["id"]), "public": bool(w["public"]), "players": players}
 
 
@@ -147,7 +155,7 @@ def worlds(me=Depends(me), lang=Depends(tongue)):
     with db() as b:
         rows = b.execute("select worlds.*, name, (select count(distinct user) from rides where world=worlds.id) as players from worlds "
                          "left join users on users.id=owner where public=1 or owner=? order by owner is not null, players desc, worlds.rowid", (me["id"] if me else 0,)).fetchall()
-    docs = [(w, json.loads(w["doc"])) for w in rows]
+    docs = [(w, builder.finish(builder.draft(w) if me and w["owner"] == me["id"] else json.loads(w["doc"]))) for w in rows]
     return [card(w, told(d, lang), me, w["players"]) for w, d in docs if speaks(d, lang) or me and w["owner"] == me["id"]]
 
 
@@ -158,7 +166,7 @@ def one_world(world: str, me=Depends(me), lang=Depends(tongue)):
         last = b.execute("select id from rides where world=? and user=? order by updated desc limit 1", (world, me["id"] if me else 0)).fetchone()
     full = {**card(w, doc, me), "about": doc.get("about", ""), "roles": doc.get("roles", []), "comic": doc.get("comic"), "last": last and last["id"],
             "opening": {k: doc["opening"].get(k, "") for k in ("shot", "panel", "scene", "inner", "replies")}}
-    return {**full, "edit": {"text": doc["text"], "shots": doc["shots"]}} if full["mine"] else full
+    return {**full, "endings": len(doc.get("endings", []))}
 
 
 def folder(world): return next((s / world for s in SHELVES if (s / world).is_dir()), base.DATA / "worlds" / world)
@@ -178,56 +186,66 @@ def wipe(world):
         f.rmdir()
 
 
-def picture(upload, size):
-    """Re-encode an uploaded file, so that nothing but the picture is left of it."""
-    try:
-        im = Image.open(io.BytesIO(upload.file.read(8_000_001)), formats=["JPEG", "PNG", "WEBP"])
-        if im.width * im.height > 50_000_000: raise ValueError
-        im = im.convert("RGB")
-    except Exception: no(400, f"bad_picture:{upload.filename}")
-    im.thumbnail(size)
-    return im
+# -- making worlds: the same functions the agents use ----------------------------------------
+
+@app.post("/api/drafts")
+def new_draft(me=Depends(member), lang=Depends(tongue), kind=Body("story", embed=True)): return {"id": builder.new(me, str(kind), lang)}
 
 
-@app.post("/api/worlds")
-def make_world(me=Depends(member), lang=Depends(tongue), doc: str = Form(), cover: UploadFile = File(None), shots: list[UploadFile] = File([]), id: str = Form("")):
-    try: d = json.loads(doc); text = lambda k, n: " ".join(str(d.get(k, "")).split()) if n < 200 else str(d.get(k, "")).strip()  # noqa: E731
-    except ValueError: no(400, "bad_world")
-    limits = {"title": (2, 50), "line": (5, 90), "genre": (2, 24), "text": (80, 8000), "scene": (80, 3000)}
-    got = {}
-    for k, (low, high) in limits.items():
-        got[k] = text(k, high)
-        if not low <= len(got[k]) <= high: no(400, f"length:{k}:{low}:{high}:{len(got[k])}")
-    replies = [str(r).strip()[:200] for r in d.get("replies", []) if str(r).strip()]
-    if len(replies) != 3: no(400, "three_replies")
-    old = {}
-    if id:
-        w, old = find_world(id, me)
-        if w["owner"] != me["id"]: no(403, "not_yours")
-    whens = [str(s).strip()[:200] for s in d.get("shots", [])][:6]
-    if not id and (not cover or not shots): no(400, "need_pictures")
-    if shots and len(whens) != len(shots): no(400, "need_captions")
-    ready_cover, ready = cover and picture(cover, (1000, 1500)), [picture(s, (1600, 1100)) for s in shots]
-    world = id or "w-" + secrets.token_hex(5)
-    place = base.DATA / "worlds" / world
-    place.mkdir(parents=True, exist_ok=True)
-    if ready_cover: ready_cover.save(place / "cover.jpg", quality=88)
-    if ready:
-        for p in place.glob("shot*.jpg"): p.unlink()
-        for n, im in enumerate(ready, 1): im.save(place / f"shot{n}.jpg", quality=88)
-    pictures = {f"shot{n}": when or "any scene" for n, when in enumerate(whens, 1)} if ready else old["shots"]
-    full = {"title": got["title"], "line": got["line"], "genre": got["genre"], "about": str(d.get("about", "")).strip()[:1500], "text": got["text"], "cover": "cover", "shots": pictures, "lang": old.get("lang", lang),
-            "opening": {"shot": next(iter(pictures)), "scene": got["scene"], "replies": replies}}
-    with db() as b:
-        b.execute("insert into worlds(id, owner, public, doc) values(?,?,?,?) on conflict(id) do update set public=excluded.public, doc=excluded.doc",
-                  (world, me["id"], int(d.get("public") is True), json.dumps(full, ensure_ascii=False)))
-    return {"id": world}
+@app.get("/api/drafts/{world}")
+def get_draft(world: str, me=Depends(member)): return {**builder.show(me, world), "artist": bool(artist.COMMAND)}
+
+
+@app.patch("/api/drafts/{world}")
+def change_draft(world: str, me=Depends(member), changes: dict = Body()): return builder.change(me, world, changes)
+
+
+@app.post("/api/drafts/{world}/picture")
+def put_picture(world: str, me=Depends(member), file: UploadFile = File(), slot: str = Form("scene"), when: str = Form("")):
+    return {"picture": builder.keep(me, world, builder.opened(file.file.read(8_000_001), file.filename), slot, when)}
+
+
+@app.delete("/api/drafts/{world}/picture/{name}")
+def drop_picture(world: str, name: str, me=Depends(member)): builder.drop_picture(me, world, name)
+
+
+@app.post("/api/drafts/{world}/draw")
+def draw_picture(world: str, me=Depends(member), what=Body(), slot=Body("scene"), when=Body("")): builder.draw(me, world, str(slot), what, str(when))
+
+
+@app.post("/api/drafts/{world}/write")
+def write_draft(world: str, me=Depends(member), part=Body(), idea=Body("")): return builder.write(me, world, str(part), idea)
+
+
+@app.post("/api/drafts/{world}/check")
+def check_draft(world: str, me=Depends(member)): return builder.check(me, world)
+
+
+@app.post("/api/drafts/{world}/publish")
+def publish_draft(world: str, me=Depends(member), public=Body(embed=True)): return builder.publish(me, world, public)
+
+
+@app.post("/api/worlds/{world}/report")
+def report(world: str, me=Depends(member), why=Body("", embed=True)): builder.report(me, world, why)
+
+
+@app.get("/api/keys")
+def keys(me=Depends(member)):
+    with db() as b: return [dict(r) for r in b.execute("select rowid as id, name, created, used from keys where user=? order by created desc", (me["id"],))]
+
+
+@app.post("/api/keys")
+def make_key(me=Depends(member), name=Body("", embed=True)): return {"key": agents.new_key(me, name)}
+
+
+@app.delete("/api/keys/{key}")
+def drop_key(key: int, me=Depends(member)):
+    with db() as b: b.execute("delete from keys where rowid=? and user=?", (key, me["id"]))
 
 
 @app.delete("/api/worlds/{world}")
 def drop_world(world: str, me=Depends(member)):
-    w, _ = find_world(world, me)
-    if w["owner"] != me["id"]: no(403, "not_yours")
+    builder.mine(world, me)
     with db() as b:
         players = [r["user"] for r in b.execute("select distinct user from rides where world=?", (world,))]
         b.execute("delete from worlds where id=?", (world,))
@@ -258,13 +276,16 @@ def begin(request: Request, response: Response, me=Depends(me), lang=Depends(ton
     return {"id": ride}
 
 
+def world_of(r): return builder.finish(builder.draft(r) if r["owner"] else json.loads(r["doc"]))
+
+
 @app.get("/api/rides")
 def rides(me=Depends(me)):
     with db() as b:
-        rows = b.execute("select rides.id, world, role, rides.lang, updated, doc, (select scene from turns where ride=rides.id order by id desc limit 1) as scene, "
+        rows = b.execute("select rides.id, world, role, rides.lang, updated, doc, draft, owner, (select scene from turns where ride=rides.id order by id desc limit 1) as scene, "
                          "(select shot from turns where ride=rides.id order by id desc limit 1) as shot, (select max(id) from turns where ride=rides.id) as turn, (select art from turns where ride=rides.id order by id desc limit 1) as art, (select count(*) from turns where ride=rides.id and said is not null) as moves "
                          "from rides join worlds on worlds.id=world where user=? order by updated desc, rides.id desc limit 100", (me["id"] if me else 0,)).fetchall()
-    return [{**{k: r[k] for k in ("id", "world", "shot", "updated", "moves")}, "role": r["role"].split(".")[0], "art": r["turn"] if artist.state(r["art"]) == "ready" else None, "title": told(json.loads(r["doc"]), r["lang"])["title"], "last": (r["scene"] or "").split("\n")[-1][:140]} for r in rows]
+    return [{**{k: r[k] for k in ("id", "world", "shot", "updated", "moves")}, "role": r["role"].split(".")[0], "art": r["turn"] if artist.state(r["art"]) == "ready" else None, "cover": world_of(r)["cover"], "title": told(world_of(r), r["lang"])["title"] or "…", "last": (r["scene"] or "").split("\n")[-1][:140]} for r in rows]
 
 
 @app.get("/api/rides/{ride}")
@@ -272,9 +293,9 @@ def one_ride(ride: int, me=Depends(me)):
     r = find_ride(ride, me)
     w, doc = find_world(r["world"], me); doc = told(doc, r["lang"])
     with db() as b: all_turns = engine.turns(b, ride)
-    return {"id": ride, "world": {**card(w, doc, me), "shots": list(doc["shots"]), "ambience": doc.get("ambience", "")}, "writing": ride in engine.busy, "lang": r["lang"] or "ru", "fixes": r["fixes"], "style": r["style"],
-            "notes": next((t["notes"] for t in reversed(all_turns) if t["notes"]), ""), "draws": bool(artist.COMMAND), "speaks": bool(sound.COMMAND),
-            "turns": [{**{k: t[k] for k in ("id", "said", "shot", "panel", "scene", "inner", "replies")}, "art": artist.state(t["art"])} for t in all_turns]}
+    return {"id": ride, "world": {**card(w, doc, me), "shots": list(doc["shots"]), "ambience": doc.get("ambience", ""), "thinker": doc.get("thinker", "")}, "writing": ride in engine.busy, "lang": r["lang"] or "ru", "fixes": r["fixes"], "style": r["style"],
+            "notes": "\n".join(next((t["notes"] for t in reversed(all_turns) if t["notes"]), "").split("\n")[:5]), "draws": bool(artist.COMMAND), "speaks": bool(sound.COMMAND),
+            "turns": [{**{k: t[k] for k in ("id", "said", "shot", "panel", "scene", "inner", "replies", "ending")}, "art": artist.state(t["art"])} for t in all_turns]}
 
 
 def sweep(): artist.sweep(); sound.sweep()
@@ -288,13 +309,16 @@ def paint_key(turn):
 
 
 def paint(turn):
-    """Start the picture of this scene. Says whether there is something to wait for."""
+    """Call the film crew to this scene. Says whether there is something to wait for."""
     key = paint_key(turn)
     with db() as b:
-        t = b.execute("select turns.*, world, lang from turns join rides on rides.id=ride where turns.id=?", (turn,)).fetchone()
-        before = b.execute("select art, notes from turns where ride=? and id<? order by id desc limit 1", (t["ride"], turn)).fetchone()
-        doc = told(json.loads(b.execute("select doc from worlds where id=?", (t["world"],)).fetchone()["doc"]), t["lang"])
-    artist.draw(key, doc, folder(t["world"]), t["shot"], "\n\n".join(["WHERE IT STANDS WHEN THE SCENE BEGINS:\n" + "\n".join((before and before["notes"] or "-").split("\n")[:2]), "THE PLAYER: " + (t["said"] or "-"), t["scene"]])[:4200], before and before["art"])
+        t = b.execute("select turns.*, world, user, lang, fixes from turns join rides on rides.id=ride where turns.id=?", (turn,)).fetchone()
+        before = b.execute("select art, notes from turns where ride=? and id<? order by id desc limit 4", (t["ride"], turn)).fetchall()
+        w = b.execute("select * from worlds where id=?", (t["world"],)).fetchone()
+    doc = told(builder.finish(builder.draft(w) if w["owner"] == t["user"] else json.loads(w["doc"])), t["lang"])
+    stands = "\n".join((before[0]["notes"] if before else "").split("\n")[:3])
+    artist.draw(key, doc, (t["world"], folder(t["world"])), shot=t["shot"], earlier=[r["art"] for r in before if r["art"]], facts=t["fixes"], language=engine.TONGUES[t["lang"] or "ru"]["name"],
+                text=f"WHERE IT STANDS WHEN THE SCENE BEGINS:\n{stands or '-'}\n\nTHE PLAYER: {t['said'] or '-'}\n\nTHE SCENE:\n{t['scene']}")
     return artist.state(key)
 
 
@@ -308,7 +332,13 @@ def art(turn: int, me=Depends(me)):
     """The picture of a scene, 202 while it is being drawn."""
     key = find_turn(turn, me)["art"]; state = artist.state(key)
     if state == "ready": return FileResponse(artist.path(key), media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
-    return Response(status_code=202) if state else no(404, "no_picture")
+    return JSONResponse(artist.drawing.get(key) or {}, 202) if state else no(404, "no_picture")
+
+
+@app.get("/api/art/{turn}")
+def making(turn: int, me=Depends(me)):
+    """How the picture was made: the plan, every take and what the inspector said about it."""
+    return artist.making(find_turn(turn, me)["art"]) or no(404, "no_picture")
 
 
 @app.post("/api/art/{turn}")
@@ -375,13 +405,15 @@ def drop_ride(ride: int, me=Depends(me)):
 def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body(None), twist=Body(None)):
     r = find_ride(ride, me)
     _, doc = find_world(r["world"], me); doc = told(doc, r["lang"])
-    said = str(said).strip()[:500] if said else None
+    said, check = str(said).strip()[:500] if said else None, None
     with db() as b:
         last = b.execute("select * from turns where ride=? order by id desc limit 1", (ride,)).fetchone()
         played = b.execute("select count(distinct memory) from turns join rides on rides.id=ride where user=? and said is not null", (me["id"],)).fetchone()[0]
     if redo and not (last and last["said"]): no(400, "nothing_to_replay")
     if not redo and not me["email"] and played >= GUEST_MOVES: no(402, "need_account")
     if not redo and not said and last: no(400, "say_something")
+    if said and not redo and not (twist in engine.TWISTS) and not (last and said in json.loads(last["replies"])):   # only words of their own are read
+        check = pool.submit(guard.said, said, last["scene"] if last else "")
     note = None
     if twist in engine.TWISTS and said and not redo:
         n = random.randint(1, 20); note = engine.TWISTS[twist].replace("{n}", str(n))
@@ -391,7 +423,7 @@ def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body
 
     def write():   # in its own thread: the scene is finished and kept even if the page is closed
         try:
-            for part in engine.move(r, doc, said, redo is True, mode_of(me), wish if redo is True and wish in engine.WISHES else None, note, me["about"]):
+            for part in engine.move(r, doc, said, redo is True, mode_of(me), wish if redo is True and wish in engine.WISHES else None, note, me["about"], me["sex"], check):
                 if "done" in part: part["done"]["art"] = paint(part["done"]["id"])
                 parts.put(part)
                 if "done" in part: parts.put(None)   # the page is free, the notes are still being written
@@ -400,6 +432,20 @@ def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body
     response = StreamingResponse(lines := (json.dumps(part, ensure_ascii=False) + "\n" for part in iter(parts.get, None)), media_type="application/x-ndjson")
     response.lines = lines
     return response
+
+
+def agent_plays(me, world, story, say):
+    """An agent tries a draft: one call, one scene."""
+    if not story: story = begin(None, None, me, "en", world, next((r["name"] for r in find_world(world, me)[1].get("roles", [])), ""), None)["id"]
+    elif say:
+        parts = [json.loads(x) for x in move(story, me, say, False, None, None).lines]
+        if not parts or "done" not in parts[-1]: no(502, str(next((p for p in parts if "stop" in p or "error" in p), "no_scene")))
+    t = one_ride(story, me)["turns"]
+    if not t: list(move(story, me, None, False, None, None).lines); t = one_ride(story, me)["turns"]   # the characters know this player and speak first
+    return {"story": story, **{k: t[-1][k] for k in ("panel", "scene", "inner", "replies", "ending")}} if t else {"story": story, "scene": "", "replies": []}
+
+
+agents.plays = agent_plays
 
 
 # -- pages -----------------------------------------------------------------

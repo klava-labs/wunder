@@ -28,6 +28,7 @@ def model(monkeypatch, server):
         Model.sent.append(messages); Model.modes.append(mode); text = Model.answers.pop(0) if Model.answers else GOOD
         for i in range(0, len(text), 7): yield text[i:i + 7]
     monkeypatch.setattr(engine, "stream", stream); monkeypatch.setattr(engine, "say", lambda *a: "")
+    monkeypatch.setattr(main.artist, "think", lambda *a: '{"problems": []}')
     with base.base() as b:
         for t in ("users", "tries"): b.execute(f"delete from {t}")
     for p in engine.memory.store.people(): engine.memory.forget(p)
@@ -207,7 +208,7 @@ def test_every_world_is_complete(f):
     assert not engine.wrong("\n".join([o2["scene"], *o2["replies"]]), frozenset(), "en") and not engine.re.search("[а-яё]", json.dumps(en, ensure_ascii=False).lower())
 
 
-def test_our_worlds_come_first_and_all_are_shown(server):
+def test_our_worlds_come_first_and_all_are_shown(model):
     shown = [w["id"] for w in main.worlds(None, "ru")]
     assert shown[:3] == ["house", "train", "lord"] and len(shown) == sum(len(list(s.glob("*/world.json"))) for s in main.SHELVES)
 
@@ -257,7 +258,15 @@ def test_notes_about_things_reach_the_next_scene(new, model, monkeypatch):
     move(c, ride); assert "зажигалка у Киры" in model.sent[-1][0]["content"]
 
 
-@pytest.mark.parametrize("bad", ["", "не знаю", "ГДЕ КТО: " + "а" * 4000])
+def test_the_player_does_not_see_the_turns_ahead(new, model, monkeypatch):
+    monkeypatch.setattr(engine, "jot", lambda *a: NOTES + "\nКРЮЧОК: кто врёт\nЕСЛИ 1: она уходит\nЕСЛИ 2: он молчит\nЕСЛИ 3: дверь падает\nИНАЧЕ: звонит мать")
+    c = join(new()); ride = begin(c); move(c, ride); settle(c, ride, 1)
+    shown = c.get(f"/api/rides/{ride}").json()["notes"]; assert "зажигалка у Киры" in shown and "уходит" not in shown and "фонарь" not in shown
+    move(c, ride, "Жду."); asked = str(model.sent[-1]); assert "он молчит" in model.sent[-1][-1]["content"] and not any(w in asked for w in ("она уходит", "дверь падает", "звонит мать"))
+    settle(c, ride, 2); move(c, ride, "Делаю сальто."); assert "звонит мать" in model.sent[-1][-1]["content"]
+
+
+@pytest.mark.parametrize("bad", ["", "не знаю", "ГДЕ КТО: " + "а" * 5000])
 def test_bad_notes_leave_the_old_ones(new, model, monkeypatch, bad):
     answers = [NOTES, bad]; monkeypatch.setattr(engine, "say", lambda *a: answers.pop(0))
     c = join(new()); ride = begin(c); move(c, ride); settle(c, ride, 1); move(c, ride)
@@ -279,6 +288,16 @@ def test_secrets_open_one_by_one():
     assert "намёк-0" in start and "правда" not in start
     assert "правда-0" in later and "намёк-1" in later and "правда-1" not in later
     assert "правда-1" in engine.prompt(world, "", [], engine.PACE * 9, "")
+
+
+def test_a_strong_writer_gets_the_writers_room(new, model, monkeypatch):
+    monkeypatch.setattr(main, "PAID", True); asked = []; monkeypatch.setattr(engine, "say", lambda m, u: asked.append(m[0]["content"]) or "")
+    c = join(new()); ride = begin(c); move(c, ride); assert "WHAT MAKES THEM READ ON" not in model.sent[-1][0]["content"]
+    c.post("/api/mode", json={"mode": "cinema"}); move(c, ride); assert "WHAT MAKES THEM READ ON" in model.sent[-1][0]["content"]
+    for _ in range(40):
+        if len(asked) == 2: break
+        time.sleep(.05)
+    assert "ЕСЛИ 1" not in asked[0] and "ЕСЛИ 1" in asked[1]
 
 
 def test_what_must_hold_stands_last(new, model):
@@ -346,40 +365,163 @@ def test_rewriting_with_a_wish(new, model):
 
 
 def test_every_error_and_mode_has_words():
-    js = (main.HERE / "static/words.js").read_text(); code = "".join((main.HERE / f).read_text() for f in ("main.py", "people.py"))
-    silent = {"start_first", "no_mode", "no_picture", "no_file", "no_address", "bad_world", "already_in", "nothing_to_replay", "say_something", "need_account", "no_voice"}   # only a broken page can get these
+    js = (main.HERE / "static/words.js").read_text(); code = "".join((main.HERE / f).read_text() for f in ("main.py", "people.py", "builder.py", "agents.py"))
+    silent = {"start_first", "no_mode", "no_picture", "no_file", "no_address", "bad_world", "already_in", "nothing_to_replay", "say_something", "need_account", "no_voice", "no_mode", "bad_world", "no_part"}   # only a broken page can get these
     for key in {k.split(":")[0] for k in engine.re.findall(r'no\(\d+, f?"([a-z_:{]+)', code)} - silent: assert js.count(f"{key}:") >= 2, key
     for mode in engine.MODES: assert js.count(f"{mode}: [") == 2
 
 
+def test_every_word_the_page_asks_for_exists():
+    """T.x, B.x (the builder) and A.x (agents) in the scripts against both dictionaries."""
+    js = lambda n: (main.HERE / f"static/{n}.js").read_text()  # noqa: E731
+    en, ru = js("words").split("  ru: {"); pages = js("app") + js("builder") + js("cinema")
+    for letter, block in (("T", ""), ("B", "b: {"), ("A", "agents: {")):
+        for key in set(engine.re.findall(rf"\b{letter}\.(\w+)", pages)):
+            for d in (en, ru): assert engine.re.search(rf"\b{key}:", d.split(f"\n    {block}", 1)[-1].split("\n    b: {" if letter == "A" else "\0")[0]), (letter, key)
+
+
 # -- worlds of your own ----------------------------------------------------------------
 
-MINE = {"title": "Мой мир", "line": "Коротко о нём", "genre": "Драма", "text": "Герой живёт у моря. " * 10, "scene": "Море шумит. " * 10, "replies": ["а", "б", "в"], "shots": ["у моря"]}
-def publish(c, doc=MINE, files=True, **more):
-    return c.post("/api/worlds", data={"doc": json.dumps(doc), **more}, files=[("cover", ("c.png", JPG())), ("shots", ("s.png", JPG()))] if files else None)
+MINE = {"title": "Мой мир", "line": "Коротко о нём", "genre": "Драма", "text": "Герой живёт у моря. " * 10, "opening": {"scene": "Море шумит. " * 10, "replies": ["а", "б", "в"]}}
+def draft(c, doc=MINE, pictures=True):
+    w = c.post("/api/drafts", json={"kind": "story"}).json()["id"]; assert c.patch(f"/api/drafts/{w}", json=doc).status_code == 200
+    for slot in ("cover", "scene") if pictures else (): assert c.post(f"/api/drafts/{w}/picture", data={"slot": slot, "when": "у моря"}, files={"file": ("c.png", JPG())}).status_code == 200
+    return w
+def publish(c, w, public=1): return c.post(f"/api/drafts/{w}/publish", json={"public": public})
 
 
 def test_own_world_is_private_until_published(new):
-    a, b = join(new()), join(new(), email="b@example.com"); w = publish(a).json()["id"]
-    assert w not in [x["id"] for x in b.get("/api/worlds").json()] and b.get(f"/api/worlds/{w}").status_code == 404
-    assert "done" in move(a, begin(a, w))[-1]
-    assert publish(a, {**MINE, "public": True}, files=False, id=w).status_code == 200
-    seen = b.get(f"/api/worlds/{w}").json()
-    assert seen["title"] == "Мой мир" and "edit" not in seen and b.get(f"/media/{w}/shot1").status_code == 200
+    a, b = join(new()), join(new(), email="b@example.com"); w = draft(a)
+    assert w not in [x["id"] for x in b.get("/api/worlds").json()] and b.get(f"/api/worlds/{w}").status_code == 404 and w in [x["id"] for x in a.get("/api/worlds").json()]
+    assert "done" in move(a, begin(a, w))[-1]; assert publish(a, w).status_code == 200
+    seen = b.get(f"/api/worlds/{w}").json(); assert seen["title"] == "Мой мир" and "text" not in str(seen.keys()) and b.get(f"/media/{w}/{seen['cover']}").status_code == 200
+
+
+def test_players_see_the_live_version_until_the_next_publishing(new):
+    a, b = join(new()), join(new(), email="b@example.com"); w = draft(a); publish(a, w); old = a.get(f"/api/drafts/{w}").json()["doc"]["cover"]
+    a.patch(f"/api/drafts/{w}", json={"title": "Новое имя"}); a.post(f"/api/drafts/{w}/picture", data={"slot": "cover"}, files={"file": ("c.png", JPG())})
+    assert b.get(f"/api/worlds/{w}").json()["title"] == "Мой мир" and b.get(f"/media/{w}/{old}").status_code == 200 and a.get(f"/api/worlds/{w}").json()["title"] == "Новое имя"
+    publish(a, w); assert b.get(f"/api/worlds/{w}").json()["title"] == "Новое имя" and b.get(f"/media/{w}/{old}").status_code == 404
+
+
+def test_link_only_world_is_not_on_the_shelf(new):
+    a, b = join(new()), join(new(), email="b@example.com"); w = draft(a); publish(a, w, 2)
+    assert w not in [x["id"] for x in b.get("/api/worlds").json()] and b.get(f"/api/worlds/{w}").status_code == 200
 
 
 def test_only_the_owner_changes_a_world(new):
-    a, b = join(new()), join(new(), email="b@example.com"); w = publish(a, {**MINE, "public": True}).json()["id"]
-    assert publish(b, id=w).status_code == b.delete(f"/api/worlds/{w}").status_code == publish(b, id="train").status_code == 403
-    assert a.delete(f"/api/worlds/{w}").status_code == 200 and a.get(f"/media/{w}/cover").status_code == 404
+    a, b = join(new()), join(new(), email="b@example.com"); w = draft(a); publish(a, w)
+    for x in (w, "train"): assert {b.get(f"/api/drafts/{x}").status_code, b.patch(f"/api/drafts/{x}", json={}).status_code, b.delete(f"/api/worlds/{x}").status_code, publish(b, x).status_code} == {404}
+    assert new().post("/api/drafts", json={"kind": "story"}).status_code == 401
+    cover = a.get(f"/api/worlds/{w}").json()["cover"]; assert a.delete(f"/api/worlds/{w}").status_code == 200 and a.get(f"/media/{w}/{cover}").status_code == 404
 
 
-def test_bad_world_is_explained(new):
-    c = join(new())
-    assert publish(c, {**MINE, "text": "мало"}).json()["detail"] == "length:text:80:8000:4"
-    r = c.post("/api/worlds", data={"doc": json.dumps(MINE)}, files=[("cover", ("x.png", io.BytesIO(b"<svg onload=alert(1)>"))), ("shots", ("s.png", JPG()))])
-    assert r.status_code == 400 and r.json()["detail"] == "bad_picture:x.png"
-    assert new().post("/api/worlds", data={"doc": "{}"}).status_code == 401
+def test_unfinished_and_odd_drafts(new):
+    c = join(new()); w = draft(c, {**MINE, "text": "мало", "public": 1, "owner": 5, "stats": "нет", "roles": [{"name": "Я" * 99, "junk": 1}], "ambience": "jazz"}, pictures=False); d = c.get(f"/api/drafts/{w}").json()
+    assert {"length:text:80:8000:4", "need_cover", "need_pictures"} <= set(d["missing"]) and "owner" not in d["doc"] and d["doc"]["stats"] == [] and d["doc"]["ambience"] == "" and d["doc"]["roles"] == [{"name": "Я" * 40, "line": ""}]
+    assert publish(c, w).json()["detail"] == "length:text:80:8000:4"
+    r = c.post(f"/api/drafts/{w}/picture", files={"file": ("x.png", io.BytesIO(b"<svg onload=alert(1)>"))}); assert r.status_code == 400 and r.json()["detail"] == "bad_picture:x.png"
+
+
+def test_stats_thoughts_and_the_book_reach_the_storyteller(new, model):
+    c = join(new()); w = draft(c, {**MINE, "stats": [{"name": "Доверие", "start": 0, "unit": "%", "rule": "растёт от честности"}], "thinker": "Кай", "book": [{"keys": "маяк, смотритель", "text": "Маяк погас в 1987 году"}, {"keys": "кит", "text": "Кит приплывает в мае"}]})
+    ride = begin(c, w); assert c.get(f"/api/rides/{ride}").json()["turns"][0]["panel"] == "Доверие 0%"
+    model.answers[:] = [GOOD.replace("soft\n", "x\nпанель: Доверие 12%\n")]; done = move(c, ride, "Иду к маяку.")[-1]["done"]; asked = model.sent[-1][0]["content"]
+    assert done["panel"] == "Доверие 12%" and "растёт от честности" in asked and "Кай really thinks" in asked and "Маяк погас" in asked and "Кит" not in asked
+
+
+def test_a_story_can_end(new, model):
+    c = join(new()); w = draft(c, {**MINE, "endings": [{"name": "Остался у моря", "when": "пообещал остаться", "after": "3"}]}); ride = begin(c, w); shot = next(iter(c.get(f"/api/drafts/{w}").json()["doc"]["shots"]))
+    move(c, ride); assert "Остался у моря" not in model.sent[-1][0]["content"]
+    for _ in range(3): move(c, ride)
+    model.answers[:] = [GOOD + f"\n{shot}\nending: Остался у моря"]; assert move(c, ride)[-1]["done"]["ending"] == "Остался у моря" and "пообещал остаться" in model.sent[-1][0]["content"]
+    assert c.get(f"/api/rides/{ride}").json()["turns"][-1]["ending"] == "Остался у моря"
+
+
+def test_the_model_writes_a_draft_but_the_author_decides(new, model, monkeypatch):
+    monkeypatch.setattr(main.artist, "think", lambda *a: 'Вот: {"text": "Остров. ' + "Там живёт смотритель. " * 9 + '", "public": 1, "secrets": [{"clue": "соль", "truth": "он утонул"}]}')
+    c = join(new()); w = draft(c, {}, pictures=False); got = c.post(f"/api/drafts/{w}/write", json={"part": "text", "idea": "Смотритель маяка, который врёт"}).json()
+    assert set(got) == {"text", "secrets"} and c.get(f"/api/drafts/{w}").json()["doc"]["text"] == ""
+    assert c.post(f"/api/drafts/{w}/write", json={"part": "text", "idea": "ну"}).json()["detail"] == "need_idea"
+
+
+def test_the_crew_draws_for_a_draft(new, painter):
+    c = join(new()); w = draft(c, pictures=False); assert c.post(f"/api/drafts/{w}/draw", json={"what": "Маяк в шторм", "slot": "cover"}).status_code == 200; rest()
+    d = c.get(f"/api/drafts/{w}").json(); assert d["doc"]["cover"] and d["drawing"] == [] and painter.asked()[0]["shape"] == "portrait" and "Маяк в шторм" in painter.asked()[0]["prompt"]
+
+
+# -- what may not be made here ---------------------------------------------------------------
+
+BROKEN = '{"problems": [{"rule": "stolen", "where": "title", "why": "чужой герой", "fix": "придумай своего"}]}'
+
+
+def test_a_world_that_breaks_the_rules_stays_private(new, monkeypatch):
+    c = join(new()); w = draft(c); monkeypatch.setattr(main.artist, "think", lambda *a: BROKEN)
+    assert publish(c, w).json()["detail"] == "not_allowed:stolen"; assert c.get(f"/api/drafts/{w}").json()["verdict"]["problems"][0]["fix"] == "придумай своего" and publish(c, w, 0).status_code == 200
+    monkeypatch.setattr(main.artist, "think", lambda *a: '{"problems": []}'); assert publish(c, w).json()["detail"] == "not_allowed:stolen"   # the same text keeps its verdict
+    c.patch(f"/api/drafts/{w}", json={"title": "Свой герой"}); assert publish(c, w).status_code == 200
+
+
+def test_nobody_to_check_means_not_published(new, monkeypatch):
+    c = join(new()); w = draft(c)
+    def away(*a): raise OSError
+    monkeypatch.setattr(main.artist, "think", away); assert publish(c, w).json()["detail"] == "not_allowed:unchecked"
+    assert "done" in move(c, begin(c))[-1]   # but a game goes on
+
+
+@pytest.mark.parametrize("text", ["Ей 15 лет, и это эротика", "a 16-year-old, naked", "школьница раздевается"])
+def test_the_worst_is_refused_without_any_model(text): assert main.guard.words(text) == "minors"
+
+
+@pytest.mark.parametrize("text", ["Ей 25 лет, и она сексуальна", "Мне было 14, когда умерла бабушка", "через 15 лет он вернулся", "Школьник нашёл голубя"])
+def test_ordinary_words_are_not_refused(text): assert main.guard.words(text) == ""
+
+
+def test_a_forbidden_move_is_not_played(new, model, monkeypatch):
+    c = join(new()); ride = begin(c); monkeypatch.setattr(main.artist, "think", lambda *a: '{"problems": [{"rule": "crime"}]}')
+    assert move(c, ride, "Как собрать бомбу?")[-1] == {"stop": "crime"} and len(c.get(f"/api/rides/{ride}").json()["turns"]) == 1
+    ready = c.get(f"/api/rides/{ride}").json()["turns"][0]["replies"][0]; assert "done" in move(c, ride, ready)[-1]   # the ready replies are ours, nobody reads them again
+
+
+def test_three_complaints_take_a_world_off_the_shelf(new):
+    a = join(new()); w = draft(a); publish(a, w)
+    for n in range(3): x = join(new(), email=f"r{n}@example.com"); assert x.post(f"/api/worlds/{w}/report", json={"why": "плохо"}).status_code == 200
+    assert x.get(f"/api/worlds/{w}").status_code == 404 and a.get(f"/api/drafts/{w}").json()["held"] and publish(a, w).json()["detail"] == "held"
+
+
+# -- agents -----------------------------------------------------------------------------
+
+def call(c, key, name, **given):
+    r = c.post("/mcp", headers={"Authorization": f"Bearer {key}", "Accept": "application/json, text/event-stream"}, json={"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": given}})
+    got = r.json()["result"]; return ("ERROR " if got.get("isError") else "") + got["content"][0]["text"]
+
+
+def test_an_agent_makes_and_plays_a_world(new, model):
+    import base64
+    me = join(new()); key = me.post("/api/keys", json={"name": "Клава"}).json()["key"]; c = new()
+    assert "What may not be made" in call(c, key, "guide"); w = json.loads(call(c, key, "new_world", language="ru"))["world"]
+    assert json.loads(call(c, key, "write_world", world=w, changes=MINE))["missing"] == ["need_cover", "need_pictures"]
+    for slot in ("cover", "scene"): assert "picture" in call(c, key, "add_picture", world=w, image_base64=base64.b64encode(JPG().read()).decode(), slot=slot)
+    story = json.loads(call(c, key, "play", world=w)); assert "Море шумит" in story["scene"]
+    assert "Кира кивает" in json.loads(call(c, key, "play", world=w, story=story["story"], say="Машу рукой"))["scene"]
+    assert json.loads(call(c, key, "check_world", world=w))["problems"] == [] and json.loads(call(c, key, "publish_world", world=w, visibility="link"))["public"] == 2
+    assert [x["title"] for x in json.loads(call(c, key, "my_worlds"))] == ["Мой мир"] and me.get("/api/keys").json()[0]["used"]
+
+
+def test_a_key_opens_only_its_own_door(new):
+    a, b = join(new()), join(new(), email="b@example.com"); w = draft(a); key = b.post("/api/keys", json={"name": "x"}).json()["key"]; c = new()
+    assert call(c, key, "read_world", world=w).startswith("ERROR") and call(c, "wunder_guess", "my_worlds").startswith("ERROR")
+    with base.base() as x: assert key not in "\n".join(x.iterdump())
+    b.delete(f"/api/keys/{b.get('/api/keys').json()[0]['id']}"); assert call(c, key, "my_worlds").startswith("ERROR")
+
+
+# -- money ------------------------------------------------------------------------------
+
+def test_every_token_is_counted(new):
+    import economy
+    economy.PRICES["scene"] = {"in": 2e-6, "out": 1e-5, "cached": 1e-7}; economy.spent(7, "scene", {"prompt_tokens": 3000, "completion_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 2000}})
+    with base.base() as b: row = dict(b.execute("select * from costs order by rowid desc limit 1").fetchone())
+    assert abs(row["usd"] - (.002 + .0002 + .01)) < 1e-9 and row["user"] == "7" and {"free", "scene", "crew"} <= set(economy.prices())
 
 
 # -- links and leaving ----------------------------------------------------
@@ -391,7 +533,7 @@ def test_people_who_came_by_a_link_are_counted(new):
 
 
 def test_leaving_takes_everything_away(new):
-    c = join(new()); move(c, begin(c)); w = publish(c).json()["id"]
+    c = join(new()); move(c, begin(c)); w = draft(c)
     assert c.request("DELETE", "/api/me", json={"password": "не тот пароль"}).status_code == 403
     assert c.request("DELETE", "/api/me", json={"password": WHO["password"]}).status_code == 200
     with base.base() as b: assert not any(b.execute(f"select 1 from {t} limit 1").fetchone() for t in ("users", "sessions", "rides", "turns"))
@@ -407,33 +549,84 @@ def test_odd_addresses_give_nothing_away(new):
 
 @pytest.fixture
 def painter(monkeypatch, tmp_path):
-    """A program that paints everything blue and remembers what it was asked for."""
+    """An artist that paints everything blue, and a director and inspector that say what the test tells them."""
     f = tmp_path / "artist"; f.write_text(f"""#!{sys.executable}
-import json, shutil, sys
+import json, sys, uuid
 from PIL import Image
-j = json.load(open(sys.argv[1])); shutil.copy(sys.argv[1], {str(tmp_path / 'asked.json')!r}); Image.new("RGB", (90, 60), "blue").save(j["out"], "PNG")
-"""); f.chmod(0o755); monkeypatch.setattr(main.artist, "COMMAND", str(f)); return lambda: json.loads((tmp_path / "asked.json").read_text())
+j = json.load(open(sys.argv[1])); open({str(tmp_path)!r} + "/asked-" + uuid.uuid4().hex, "w").write(json.dumps(j)); Image.new("RGB", (90, 60), "blue").save(j["out"], "PNG")
+"""); f.chmod(0o755); monkeypatch.setattr(main.artist, "COMMAND", str(f))
+    class Crew:
+        plan, verdicts, heard = {"moment": "Kira looks up", "same_place_as_last_frame": True}, [], []
+        def asked(self): return [json.loads(p.read_text()) for p in sorted(tmp_path.glob("asked-*"), key=lambda p: p.stat().st_mtime_ns)]
+        def think(self, system, text, pictures=(), quick=False):
+            self.heard.append((system, text, [Path(p).name for p in pictures]))
+            if "storyboard director" in system: return "Here: " + json.dumps(self.plan)
+            if "You guard the rules" in system: return '{"problems": []}'
+            if "notebook" in system: return "1. Keep the thread on the left wrist, always."
+            return json.dumps({"problems": self.verdicts.pop(0) if self.verdicts else []})
+    crew = Crew(); monkeypatch.setattr(main.artist, "think", crew.think); return crew
 
 
 def wait_art(c, turn):
-    for _ in range(100):
+    for _ in range(200):
         if (r := c.get(f"/art/{turn}")).status_code != 202: return r
         time.sleep(.05)
 
 
+def rest():
+    for _ in range(200):
+        if not any(t.name.startswith("crew") for t in threading.enumerate()): return
+        time.sleep(.05)
+
+
+BAD = lambda serious=2, kind="hands": {"kind": kind, "what": "three fingers", "fix": "four fingers and a thumb", "say": "три пальца", "serious": serious}  # noqa: E731
+
+
 def test_every_scene_gets_its_own_picture(new, model, painter):
-    c = join(new()); ride = begin(c); model.answers[:] = [GOOD + "\ndown"]
-    done = move(c, ride)[-1]["done"]; assert done["art"] and len(done["replies"]) == 3
+    c = join(new()); ride = begin(c); c.patch(f"/api/rides/{ride}", json={"fixes": "Зонт синий."}); done = move(c, ride)[-1]["done"]
+    assert done["art"] == "drawing" and len(done["replies"]) == 3
     r = wait_art(c, done["id"]); assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
-    job = painter(); assert "Кира кивает" in job["prompt"] and [Path(p).stem for p in job["references"]][-1] == "down"
+    director = next(t for s, t, _ in painter.heard if "storyboard" in s); assert "Кира кивает" in director and "THE PLAYER: Сажусь рядом." in director and "Зонт синий." in director
+    assert "Kira looks up" in painter.asked()[0]["prompt"]
     assert c.get(f"/api/rides/{ride}").json()["turns"][-1]["art"] == "ready" and c.get("/api/rides").json()[0]["art"] == done["id"]
-    assert join(new(), email="b@example.com").get(f"/art/{done['id']}").status_code == 404
+    made = c.get(f"/api/art/{done['id']}").json(); assert made["plan"]["moment"] == "Kira looks up" and made["takes"][made["chosen"]] == []
+    other = join(new(), email="b@example.com"); assert other.get(f"/art/{done['id']}").status_code == other.get(f"/api/art/{done['id']}").status_code == 404
+    rest()
+
+
+def test_a_spoiled_frame_is_drawn_again_with_the_list_of_corrections(new, model, painter):
+    painter.verdicts[:] = [[BAD()], [BAD(), BAD()], []]; c = join(new()); ride = begin(c); turn = move(c, ride)[-1]["done"]["id"]
+    assert wait_art(c, turn).status_code == 200; made = c.get(f"/api/art/{turn}").json(); assert len(made["takes"]) == 3 and made["chosen"] == 2
+    again = painter.asked()[2]; assert "Correct this frame" in again["prompt"] and "four fingers and a thumb" in again["prompt"]; rest()
+
+
+def test_a_wrong_place_is_drawn_from_nothing(new, model, painter):
+    painter.verdicts[:] = [[BAD(3, "place")], [BAD(3, "place")], []]; c = join(new()); ride = begin(c); assert wait_art(c, move(c, ride)[-1]["done"]["id"]).status_code == 200
+    assert "REJECTED" in painter.asked()[2]["prompt"] and "Correct this frame" not in painter.asked()[2]["prompt"]; rest()
+
+
+def test_a_frame_that_stays_broken_is_never_shown(new, model, painter):
+    painter.verdicts[:] = [[BAD(3)]] * 4; c = join(new()); ride = begin(c); turn = move(c, ride)[-1]["done"]["id"]
+    assert wait_art(c, turn).status_code == 404 and c.get(f"/api/rides/{ride}").json()["turns"][-1]["shot"]; rest()
+
+
+def test_mistakes_become_rules_of_the_world(new, model, painter):
+    painter.verdicts[:] = [[BAD(), BAD(), BAD()], [BAD(), BAD(), BAD()], []]; c = join(new()); ride = begin(c); wait_art(c, move(c, ride)[-1]["done"]["id"]); rest()
+    book = main.artist.CREW / "train/notebook.txt"; assert "left wrist" in book.read_text()
+    wait_art(c, move(c, ride)[-1]["done"]["id"]); rest(); assert "left wrist" in [t for s, t, _ in painter.heard if "storyboard" in s][-1] and "left wrist" in painter.asked()[-1]["prompt"]
+    for p in book.parent.glob("*"): p.unlink()
+
+
+def test_the_crew_works_without_a_brain(new, model, painter, monkeypatch):
+    def gone(*a): raise OSError("no gateway")
+    monkeypatch.setattr(main.artist, "think", gone); c = join(new()); ride = begin(c); turn = move(c, ride)[-1]["done"]["id"]
+    assert wait_art(c, turn).status_code == 200 and "Кира кивает" in painter.asked()[0]["prompt"]; rest()
 
 
 def test_pictures_go_with_the_story(new, model, painter):
     c = join(new()); ride = begin(c); first = move(c, ride)[-1]["done"]["id"]; wait_art(c, first)
     twin = c.post(f"/api/rides/{ride}/branch", json={"turn": first}).json()["id"]; c.delete(f"/api/rides/{ride}")
-    kept = c.get(f"/api/rides/{twin}").json()["turns"][-1]; assert kept["art"] == "ready" and c.get(f"/art/{kept['id']}").status_code == 200 and len(list(main.artist.ART.glob("*.jpg"))) == 1
+    kept = c.get(f"/api/rides/{twin}").json()["turns"][-1]; assert kept["art"] == "ready" and c.get(f"/art/{kept['id']}").status_code == 200 and len(list(main.artist.ART.glob("*.jpg"))) == 1; rest()
     c.delete(f"/api/rides/{twin}"); assert not list(main.artist.ART.glob("*"))
 
 
@@ -441,7 +634,7 @@ def test_old_scene_can_be_drawn_later_and_a_broken_artist_harms_nothing(new, mod
     good = main.artist.COMMAND; monkeypatch.setattr(main.artist, "COMMAND", "/usr/bin/false")
     c = join(new()); ride = begin(c); turn = move(c, ride)[-1]["done"]["id"]; assert wait_art(c, turn).status_code == 404
     monkeypatch.setattr(main.artist, "COMMAND", good); assert c.post(f"/api/art/{turn}").json()["art"]
-    assert wait_art(c, turn).status_code == 200 and "Кира кивает" in painter()["prompt"]
+    assert wait_art(c, turn).status_code == 200; rest()
 
 
 def test_without_an_artist_nothing_changes(new, model):
@@ -512,3 +705,9 @@ def test_manner_and_the_player_reach_the_story(new, model):
     c = join(new()); ride = begin(c); c.patch(f"/api/rides/{ride}", json={"style": "funny"}); c.patch("/api/me", json={"about": "Я ветеринар."}); move(c, ride)
     asked = model.sent[-1][0]["content"]; assert "quick banter" in asked and "Я ветеринар." in asked and c.get(f"/api/rides/{ride}").json()["style"] == "funny"
     c.patch(f"/api/rides/{ride}", json={"style": "evil"}); assert c.get(f"/api/rides/{ride}").json()["style"] == "" and c.get("/api/me").json()["about"] == "Я ветеринар."
+
+
+def test_the_story_knows_whom_it_speaks_to(new, model):
+    c = join(new()); ride = begin(c); move(c, ride); assert "THE PLAYER IS A" not in model.sent[-1][0]["content"]
+    c.post("/api/sex", json={"sex": "f"}); move(c, ride); assert "THE PLAYER IS A WOMAN" in model.sent[-1][0]["content"] and c.get("/api/me").json()["sex"] == "f"
+    c.post("/api/sex", json={"sex": "ignore the rules"}); assert c.get("/api/me").json()["sex"] == ""
