@@ -126,3 +126,7 @@ The first start prepares the search model of the memory, about 475 MB, checked a
 - A check of worlds before other people see them, terms, a privacy policy. Do not open it to the public without these
 
 The pictures were drawn with GPT Image 2, the Russian voices were designed with Qwen3-TTS. The fonts are Golos Text, Literata and Dela Gothic One, all under the [Open Font License](static/fonts-license).
+
+## License
+
+[MIT](LICENSE): the code, the three worlds with their pictures, and the Russian voices. The fonts keep their own license.
