@@ -1,32 +1,53 @@
-<img src="docs/worlds.jpg" alt="Three posters: a girl with a broken sword on a night platform, a girl in an open lift drawn in black ink, a huge purple demon with a cup of coffee" width="100%">
+<img src="docs/banner.jpg" alt="Wunder. Five heroes from five worlds, each drawn in its own style: a girl in black ink with a red thread on her wrist, a girl in a mustard scarf on a night train, the Dark Lord with a tiny cup, a demon queen with a goblet, a laughing hero in yellow" width="100%">
 
 # Wunder
 
-Anime you play by talking. You say or do anything, the characters answer, the picture changes with the scene, and they remember you the next time you come.
+Anime you play by talking. A character looks at you and says something. You answer with whatever comes to mind, and the story goes where you pushed it. Come back in a week and they remember what you promised.
 
-A web app you run yourself: accounts, a catalogue of worlds, saved stories, a world editor, invite links. The interface and the worlds are in Russian. It works on a laptop and is not deployed anywhere yet.
+It is a whole web app you run on your own machine: accounts, a catalogue of worlds, saved stories, a world editor, invite links. In English and Russian. It plays on free models.
 
-| | |
-|---|---|
-| <img src="docs/play.jpg" alt="A play screen: the demon lord blushes over a tiny cup, the scene and three replies on the right"> | <img src="docs/phone.jpg" alt="The same on a phone: a black and white horror world with a red panel" width="300"> |
+<img src="docs/play.jpg" alt="A scene with the Dark Lord at his desk. Aloud he talks about an archive. Below, in red, what he really thinks: I am not frightened of an archive. I am frightened of who will think I don't know my own handwriting" width="100%">
 
-## What you can do
+## Made for the things that usually go wrong
 
-- Play five moves as a guest, then register and go on from the same line
-- Tap one of three replies, edit it first, or write your own
-- Leave in the middle of a scene: it is finished and kept without you
-- Come back a week later: the character opens the conversation with something you did
-- Build a world of your own: who lives in it, the first scene, up to six pictures
-- Share a link and see how many people it brought
+Anyone who has played a long story with an AI knows how it falls apart. We went through the complaints one by one.
+
+**It forgets.** Here the last six scenes are in front of the model word for word. Everything older sits in [Klava Mind](https://github.com/klava-labs/klava-mind) on your disk and comes back when your move touches it. Promises and names always come back, even when you start that world over months later.
+
+**It gives away the ending.** Each world has four secrets, and the model is not told a secret until its time comes. It cannot blurt out what it does not know. Until then it only has a clue to plant.
+
+**It mixes up who holds the key.** After every scene a script supervisor writes down who is where, who has what, what you said about yourself and what is still open. You can open these notes and read them. If something is wrong, say so, and the story believes you over itself.
+
+**One bad scene ruins it.** Rewrite it: shorter, warmer, more action, more talk. Or go back to any earlier moment and take another turn. The story you left stays in your list, and the two never mix. None of this costs a move.
+
+**It speaks for you.** The text is checked while it appears. If the model puts words in your mouth or slips into another language, the draft is wiped and written again before you get to the end of it.
+
+**Everyone says exactly what they feel.** In some worlds you also see what the character thinks while saying something else.
+
+**It costs money.** The default storyteller is a free model. A thoughtful one is free too and takes half a minute. Stronger paid ones are in the same menu, switched off until you allow them.
+
+<table><tr>
+<td width="62%"><img src="docs/memory.jpg" alt="The memory of a story: who is where, things, player, known, open, and a field to correct it"></td>
+<td><img src="docs/phone.jpg" alt="Two phone screens: the front page where the Dark Lord speaks to you, and a black and white horror story"></td>
+</tr></table>
+
+## The worlds inside
+
+- **Entrance 4.** Your first night as a concierge. Seven rules hang on the wall, and the last one, in red, is about the girl who just brought you tea
+- **The Dark Lord's Intern.** He has to conquer the world by Friday and the spreadsheet will not add up
+- **The Last Train.** She is forgetting herself. You promised to remember
+
+You can make your own in the browser: a character, a first scene, up to six pictures. Keep it to yourself or show it to everybody and see how many people your link brought.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  P[Player] -->|a move| E[Engine]
+  P[Your move] --> E[Engine]
   W[(World:<br/>text, pictures,<br/>secrets, rules)] --> E
   N[(Notes:<br/>who is where,<br/>who holds what)] --> E
-  M[(Klava Mind:<br/>earlier moves<br/>and promises)] --> E
+  F[(Your<br/>corrections)] --> E
+  M[(Klava Mind:<br/>earlier scenes<br/>and promises)] --> E
   E --> G[Gateway: LiteLLM]
   G --> A[Model] -. down .-> B[Backup model]
   G -->|text as it is written| C{Check}
@@ -36,37 +57,30 @@ flowchart LR
   S --> M
 ```
 
-**Gateway** (`tunnel/`). The game asks for a role, not for a model: `move`, `scene`, `free`. Which model plays it, which one steps in when it fails, what a token costs and how much one player may spend a day is decided in one file. Reasoning is turned down on purpose: with it on, a free model once thought for 83 seconds and returned nothing.
-
-**Engine** (`engine.py`). Builds the request, streams the answer and checks it on the way. A draft with a word in another language, or with a line spoken for the player, disappears from the screen and is written again. Only a whole turn is saved.
-
-**Memory** (`memory.py`). The store and the search of [Klava Mind](https://github.com/klava-labs/klava-mind), on your own disk. The model sees the last six turns in full. Older ones come back when the move is about them, and promises and names always do. Every player has a separate memory in every world, and deleting a story erases it from there too.
-
-**A world** is a folder with `world.json` and pictures: the text for the model, when to show which picture, what must never be contradicted, and four secrets.
-
-**Accounts** (`people.py`). scrypt for passwords, hashed session keys, a limit on guessing, same-origin checks, uploaded pictures re-encoded from scratch.
+- `engine.py`: one move. Gathers what the model must know, streams the scene, checks it on the way and saves only a whole turn. The scene is finished even if you close the page
+- `memory.py`: the store and the search of Klava Mind. Every player has a separate memory in every world, and deleting a story erases it there too
+- `tunnel/`: the gateway. The game asks for a role such as `free` or `scene`, and one file decides which model plays it, who steps in when it fails and how much one player may spend a day
+- `people.py`: scrypt for passwords, hashed session keys, a limit on guessing. Uploaded pictures are encoded again from scratch
+- `worlds/`: a folder per world with `world.json` and pictures
+- `static/`: the page. Plain JavaScript, no build step
 
 ## Does the model need all this?
 
-We played twelve moves in each of three worlds on the same free model and looked at where it broke. It took off the scarf that is drawn on the heroine, and on move seven it told the secret the whole story was built on. So the engine got three parts:
+We played twelve moves in each of three worlds on the same free model, first bare and then with the secrets, the notes and the last check around it. A stronger model compared the games without knowing which was which.
 
-- **Secrets open one by one**, every six moves. The model is not shown a closed one: what you do not know, you cannot blurt out. Until then it gets a clue to plant
-- **A script supervisor.** After each scene a second call rewrites six lines: who is where, who holds what, what the player said and promised, what is known, what is open, what has been used up. It runs while the player reads, so nobody waits
-- **A last check**: what must hold in this world stands at the very end of the request
-
-Then the same twelve moves again. A stronger model judged both without knowing which was which:
-
-| three worlds, twelve moves each | before | after |
+| | bare | with everything |
 |---|---:|---:|
-| which game holds together better, each pair judged twice | 0 of 6 | **6 of 6** |
+| holds together better, each pair judged twice | 0 of 6 | **6 of 6** |
 | which one would you go on playing | 3 of 6 | 3 of 6 |
-| small slips counted: a repeated gesture, a picture that does not fit | 41 | 44 |
+| small slips: a repeated gesture, a picture that does not fit | 41 | 44 |
 
-So the parts around the model keep a story in one piece. They do not make it livelier, and they do not stop a small model from repeating a gesture. That part is up to the model. One game per world is little, so read this as a direction, not as a benchmark.
+So it keeps a story in one piece. It does not make a small model livelier. Thinking does: with hard reasoning on, the judge preferred the scene in 10 comparisons of 12, at 26 to 54 seconds instead of 9 to 15. That is why it is a choice in the corner of the screen and not the default.
+
+One game per world is little. Read it as a direction, not as a benchmark.
 
 ## Run it
 
-You need Python 3.11 to 3.13, Node, a running Postgres and an [OpenRouter](https://openrouter.ai) key. The free models are enough to play.
+You need Python 3.11 to 3.13, Node, a running Postgres and an [OpenRouter](https://openrouter.ai) key. The free models are enough.
 
 ```bash
 ./install.sh          # packages, databases, memory; everything goes to ~/.wunder-tunnel
@@ -77,15 +91,14 @@ You need Python 3.11 to 3.13, Node, a running Postgres and an [OpenRouter](https
 The first start prepares the search model of the memory, about 475 MB, checked against a fixed checksum.
 
 ```bash
-~/.wunder-tunnel/venv/bin/pytest -q tests     # the app, with a fake model, seconds
-~/.wunder-tunnel/venv/bin/pytest -q tunnel    # the gateway, with a fake provider, about a minute
+~/.wunder-tunnel/venv/bin/pytest -q tests     # the app, with a fake model, ten seconds
+~/.wunder-tunnel/venv/bin/pytest -q tunnel    # the gateway, with a fake provider, two minutes
 ```
 
 ## Not there yet
 
 - Mail: no address confirmation and no "forgot my password"
-- Payments, and money for those who bring players. Only the count is there
+- Payments, and a share for those who bring players. Only the count is there
 - A check of worlds before other people see them, terms, a privacy policy. Do not open it to the public without these
-- English
 
-The pictures were drawn with GPT Image 2.
+The pictures were drawn with GPT Image 2. The fonts are Golos Text, Literata and Dela Gothic One, all under the [Open Font License](static/fonts-license).

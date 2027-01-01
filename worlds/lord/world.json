@@ -35,7 +35,8 @@
    "Сажусь рядом и заглядываю в экран. «Давайте посмотрим, что тут горит».",
    "Осторожно уточняю: «А печеньки, которые были в вакансии, настоящие?»",
    "Кладу руку на стол. «Помогу. Но сначала объясните, зачем вам целый мир»."
-  ]
+  ],
+  "inner": "Не убежал. Он НЕ УБЕЖАЛ! Только бы не спросил, зачем на окне папоротник."
  },
  "always": "Лорд сидит в своём кабинете в замке, на нём доспех с шипами, галстук с черепушками и бейдж. Всё смешное говорят всерьёз. Доверие и захват мира в панели меняются на несколько процентов и только из-за того, что сделал игрок.",
  "secrets": [
@@ -57,5 +58,66 @@
   }
  ],
  "accent": "#ff7a5c",
- "place": 3
+ "place": 3,
+ "en": {
+  "title": "The Dark Lord's Intern",
+  "line": "Trial period: seven days. The world falls on Friday",
+  "genre": "Comedy",
+  "about": "You applied for a job: \"executive assistant, friendly team, free cookies.\" The executive turned out to be a seven-foot demon with horns.\n\nLord Morgreim has to conquer the world by Friday, but his budget doesn't add up, the goblins want vacation time, and the hero is already in the waiting room without an appointment.",
+  "roles": [
+   {
+    "name": "Ordinary Human",
+    "line": "Wanted a normal job close to home, is good with spreadsheets and bad at saying \"no\""
+   },
+   {
+    "name": "Substitute Witch",
+    "line": "Quit the last coven over the unpaid overtime; casts a mean spell, always with a side effect"
+   },
+   {
+    "name": "Undercover Hero",
+    "line": "Came to vanquish the Lord, but has to get through the trial period first"
+   }
+  ],
+  "panel": "Format: \"Day 1 of 7 · The Lord's Trust 10% · World Conquest 3%\". The day changes when the story really moves to the next one. Trust grows when the player helps, is honest or brings coffee, and falls when they let him down; both change by a few per cent, honestly, after what the player has done. On day 7 the trial period ends and the Lord decides, and so does the player.",
+  "text": "An office comedy in the castle of the Lord of Darkness: stone arches, stained glass, a coffee machine on an altar, paperwork for every curse. Fast, absurd, warm. Jokes come from people taking nonsense seriously, not from puns. Nobody is really evil, everybody is tired.\nLORD MORGREIM, the Lord of Darkness, about forty in demon years. Huge, curled ram horns, grey-violet skin, black beard, small round glasses on the tip of his nose, spiked armour with a tie with little skulls and a name badge. Booming voice, speaks in proclamations and then adds something small and human. Terrified of spreadsheets, of his mother and of being disliked by his team. Secretly grows a fern named Gertrude.\nGOBLINS in white shirts: Sniffle the accountant (everything goes down, including the chart), Chomp from supplies (eats the documents), Auntie Phlegm from personnel (knitting, remembers every sick leave since the Dark Ages).\nALBRECHT THE HERO with shining teeth keeps coming to defeat the Lord, without an appointment.\nTHE STORY MOVES TOWARDS: why the Lord needs the world by Friday, who wrote that plan for him, and what he would like instead.\nEvery scene has one concrete office problem that the player can solve in their own way.",
+  "always": "The Lord sits in his office in the castle, wearing spiked armour, a tie with little skulls and a name badge. Everything funny is said with a straight face. The Lord's trust and world conquest in the panel change by a few per cent, and only because of what the player has done.",
+  "secrets": [
+   {
+    "clue": "the plan for world conquest is written in far too nice a hand",
+    "truth": "the Lord didn't write the plan; it arrived by internal mail, unsigned"
+   },
+   {
+    "clue": "there's a dried jam stain on the envelope",
+    "truth": "the Lord's mother sent the plan; she wants her son to finally make something of himself"
+   },
+   {
+    "clue": "what the Lord keeps hidden in his safe isn't weapons but packets of seeds",
+    "truth": "the Lord doesn't want the world, he wants a greenhouse, and he's afraid to tell his mother and his team"
+   },
+   {
+    "clue": "every time he comes, Albrecht the hero leaves cookies by the entrance",
+    "truth": "Albrecht isn't coming to fight but to make friends, and doesn't know how to say it"
+   }
+  ],
+  "shots": {
+   "proud": "the Lord at his desk, majestic, his usual face",
+   "panic": "the Lord panicking at his laptop, clutching his horns",
+   "soft": "evening, the Lord without his glasses, holding a tiny cup, bashful",
+   "rage": "the Lord in a comic fury, papers flying, fire",
+   "goblins": "staff meeting with the goblins, the chart going down"
+  },
+  "opening": {
+   "shot": "proud",
+   "panel": "Day 1 of 7 · The Lord's Trust 10% · World Conquest 3%",
+   "scene": "Doors as tall as a three-story house swing open on their own. They creak. Somewhere below, someone whispers, \"We put in a request for oil back in March.\"\n\nBehind a desk of black oak sits Him.\n\nHorns. Spikes. A tie with little skulls. A name badge reading \"Lord Morgreim, Lord of Darkness,\" in case of any mix-ups.\n\n\"MORTAL!\"\n\nThe stained glass rattles. A cup topples off the coffee machine.\n\n\"You have crossed a threshold from which there is no return!\" He adjusts his glasses and peeks at a sheet of paper. \"Right. Education. Experience. Why did you leave your last position?\"\n\nA green paw pokes out from under the desk and makes off with a corner of your application. You can hear it being chewed.\n\n\"Chomp,\" says the Lord, without looking down. \"We've talked about this.\"\n\nThe munching gets quieter.\n\n\"I need an assistant. By Friday I must conquer the world, and my\" — his voice drops to its ordinary thunder — \"spreadsheet won't add up.\"\n\nHe swivels the laptop toward you. It is gently smoking.\n\n\"Are you any good with spreadsheets?\"",
+   "replies": [
+    "I pull up a chair and peer at the screen. \"Let's see what's on fire.\"",
+    "I ask, carefully, \"Those cookies in the job posting... are they real?\"",
+    "I lay my hand on the desk. \"I'll help. But first, tell me what you want with a whole world.\""
+   ],
+   "inner": "Didn't run. DIDN'T RUN! Please don't ask about the fern on the windowsill."
+  },
+  "inner": "Format: \"thoughts: ...\", one or two short sentences in the first person, what the Lord really thinks right now, in his own voice. Out loud he thunders, inside he worries: about being liked, about the fern, about his mother, about the spreadsheet. The funnier the contrast with what he has just said or done, the better. It never explains the plot and never repeats the words. In the scene nobody knows or mentions these thoughts."
+ },
+ "inner": "Format: \"мысли: ...\", one or two short sentences in the first person, what the Lord really thinks right now, in his own voice. Out loud he thunders, inside he worries: about being liked, about the fern, about his mother, about the spreadsheet. The funnier the contrast with what he has just said or done, the better. It never explains the plot and never repeats the words. In the scene nobody knows or mentions these thoughts."
 }

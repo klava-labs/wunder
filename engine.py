@@ -10,9 +10,23 @@ from memory import Memory
 
 HERE = Path(__file__).parent
 TUNNEL = os.getenv("TUNNEL", "http://127.0.0.1:4000") + "/chat/completions"
-ALIEN = r"[^\W\d_\u0400-\u04ff]+"   # a word in a foreign alphabet
-VOICE = r"»[,.]?\s*[—-]\s*\w+шь(ся)? ты\b|(?m:^)Ты (спрашива|говор|отвеча|шепч|произнос)\w+:"   # the model speaks for the player
+TONGUES = {
+    "ru": {"name": "Russian", "voice": 'The player is "ты": the narration always says "ты, твой", never "я, мой". Spoken lines stand in «quotes».', "ask": "спрашиваешь ты",
+           "panel": "панель", "inner": "мысли", "first": "ГДЕ КТО", "back": "(Игрок вернулся.)", "notes": ("ПРЕЖНИЙ ЖУРНАЛ", "ИГРОК", "СЦЕНА", "ВСЕГДА ВЕРНО"),
+           "alien": r"[^\W\d_\u0400-\u04ff]+",                                                                          # a word in a foreign alphabet
+           "puppet": r"»[,.]?\s*[—-]\s*\w+шь(ся)? ты\b|(?m:^)Ты (спрашива|говор|отвеча|шепч|произнос)\w+:"},          # the model speaks for the player
+    "en": {"name": "English", "voice": 'The player is "you": the narration always says "you, your", never "I, my". Spoken lines stand in "double quotes".', "ask": "you ask",
+           "panel": "panel", "inner": "thoughts", "first": "WHO IS WHERE", "back": "(The player has come back.)", "notes": ("OLD NOTES", "PLAYER", "SCENE", "ALWAYS TRUE"),
+           "alien": r"[^\W\d_\u0000-\u024f]+", "puppet": r"[\"”]\s*you (ask|say|answer|whisper|reply|mutter)\b|(?m:^)You (ask|say|answer|whisper|reply):"},
+}
+WISHES = {"shorter": "make it about half as long", "action": "let more happen, with less talk", "talk": "give them more lines to say to each other", "softer": "make it warmer and calmer"}
 PACE = 6     # moves between two secrets of a world
+MODES = {   # quality of the telling: the role in the gateway and how much may be written, thinking included
+    "quick": {"role": "free", "room": 1500},
+    "deep": {"role": "free-deep", "room": 9000},
+    "rich": {"role": "move", "room": 2000, "paid": True},
+    "cinema": {"role": "scene", "room": 3000, "paid": True},
+}
 WINDOW = 6   # latest turns the model sees in full, the rest comes from memory
 COMEBACK = ("(A new day. The player returns to this world. Open with a scene: the main character knows them and shows it through ONE exact detail "
             "from earlier, not by saying that they remember.)")
@@ -34,80 +48,89 @@ def secrets(world, moves):
     return "\n".join(lines)
 
 
-def prompt(world, role, past, moves, notes):
+def prompt(world, role, past, moves, notes, lang="ru", fixes=""):
+    t = TONGUES[lang]
     shots = "\n".join(f"{key}: {when}" for key, when in world["shots"].items())
-    parts = [(HERE / "engine.txt").read_text(), "WORLD\n" + world["text"]]
+    rules = (HERE / "prompts/engine.txt").read_text().replace("{VOICE}", t["voice"]).replace("{LANGUAGE}", t["name"]).replace("{YOU_ASK}", t["ask"])
+    parts = [rules, "WORLD\n" + world["text"]]
     if role: parts.append("WHO THE PLAYER IS: " + role)
     if world.get("secrets"): parts.append(secrets(world, moves))
-    parts.append("PICTURES. Choose the one that fits the end of your scene, never contradict what it shows:\n" + shots)
-    form = "<picture word>\n" + ("панель: <...>\n" if world.get("panel") else "") + "<scene>\n---\n<reply 1>\n<reply 2>\n<reply 3>"
+    parts.append("PICTURES, two for a scene: one word at the very start for the moment it opens with, one at the very end for its last moment. Who stands before the player must be in the picture; never contradict what it shows:\n" + shots)
+    form = "<picture word, the beginning>\n" + (t["panel"] + ": <...>\n" if world.get("panel") else "") + "<scene>\n" + (t["inner"] + ": <...>\n" if world.get("inner") else "") + "---\n<reply 1>\n<reply 2>\n<reply 3>\n<picture word, the last moment>"
     if world.get("panel"): parts.append("PANEL, one line, changes honestly with every scene:\n" + world["panel"])
+    if world.get("inner"): parts.append("THOUGHTS, one line after the scene, never inside it:\n" + world["inner"])
     if past: parts.append("EARLIER, oldest first. This really happened between this player and this world; the dates are real days:\n\n" + "\n\n".join(past))
-    if notes: parts.append("WHERE THINGS STAND right now, from the script supervisor. True, never contradict it; what is listed after «БЫЛО» must not be used again:\n" + notes)
+    if notes: parts.append("WHERE THINGS STAND right now, from the script supervisor. True, never contradict it; what stands in the last line must not be used again:\n" + notes)
+    if fixes: parts.append("CORRECTIONS FROM THE PLAYER. They win over everything above, never argue with them in the story:\n" + fixes)
     if world.get("always"): parts.append("CHECK BEFORE YOU WRITE: " + world["always"])
     return "\n\n".join([*parts, "Answer in exactly this form, nothing before or after:\n" + form])
 
 
-def split(text, world):
-    """Model text -> picture, panel, scene, the tail with replies (None until the --- line arrives)."""
+def split(text, world, lang="ru"):
+    """Model text -> picture, panel, scene, thoughts, the tail with replies (None until the --- line arrives)."""
     first, _, rest = text.lstrip().partition("\n")
     shot, panel = re.sub(r"\W", "", first.split(":")[-1]).lower(), ""
     if world.get("panel"):
         line, _, after = rest.lstrip().partition("\n")
-        if m := re.match(r"(?i)\W*панель\W*\s*(.+)", line): panel, rest = m[1].strip(" <>*"), after
+        if m := re.match(rf"(?i)\W*{TONGUES[lang]['panel']}\W*\s*(.+)", line): panel, rest = m[1].strip(" <>*"), after
     scene, mark, tail = rest.lstrip().partition("\n---")
-    return shot if shot in world["shots"] else next(iter(world["shots"])), panel, scene, tail if mark else None
+    scene, _, inner = scene.partition(f"\n{TONGUES[lang]['inner']}:")
+    return shot if shot in world["shots"] else next(iter(world["shots"])), panel, scene, inner.strip(" \n*«»\"“”"), tail if mark else None
 
 
-def wrong(text, known): return bool(re.search(VOICE, text)) or any(w.lower() not in known for w in re.findall(ALIEN, text))
+def wrong(text, known, lang="ru"): return bool(re.search(TONGUES[lang]["puppet"], text)) or any(w.lower() not in known for w in re.findall(TONGUES[lang]["alien"], text))
 
 
-def parse(text, world, known=frozenset()):
+def parse(text, world, known=frozenset(), lang="ru"):
     """A finished turn, or None: wrong form, foreign words, or the model spoke for the player."""
-    shot, panel, scene, tail = split(text, world)
+    shot, panel, scene, inner, tail = split(text, world, lang)
     replies = [re.sub(r"^\s*(\d[.)]|[-•*])\s*", "", r).strip() for r in (tail or "").split("\n")]
     replies = list(dict.fromkeys(r for r in replies if r.strip("- ")))
-    if not scene.strip() or len(replies) != 3 or wrong("\n".join([scene, *replies]), known): return None
-    return {"shot": shot, "panel": panel, "scene": scene.strip(), "replies": replies}
+    if replies and (end := re.sub(r"\W", "", replies[-1].split(":")[-1]).lower()) in world["shots"]: shot = end; replies.pop()
+    if not scene.strip() or len(replies) != 3 or wrong("\n".join([scene, inner, *replies]), known, lang): return None
+    return {"shot": shot, "panel": panel, "scene": scene.strip(), "inner": inner, "replies": replies}
 
 
-def unparse(t, world):
-    return "\n".join([t["shot"], *(["панель: " + t["panel"]] if world.get("panel") else []), t["scene"], "---", *t["replies"]])
+def unparse(t, world, lang="ru"):
+    w = TONGUES[lang]
+    return "\n".join([t["shot"], *([f"{w['panel']}: {t['panel']}"] if world.get("panel") else []), t["scene"], *([f"{w['inner']}: {t['inner']}"] if t.get("inner") else []), "---", *t["replies"], t["shot"]])
 
 
-def stream(messages, user):
+def stream(messages, user, mode):
     key = re.search(r"(?m)^LITELLM_MASTER_KEY=(.+)$", (Path.home() / ".wunder-tunnel/env").read_text())[1]
-    body = {"model": os.getenv("ROLE", "free"), "user": f"wunder-{user}", "max_tokens": 1500, "stream": True, "messages": messages}
-    with httpx.stream("POST", TUNNEL, json=body, headers={"Authorization": "Bearer " + key}, timeout=60, trust_env=False) as r:
+    body = {"model": MODES[mode]["role"], "user": f"wunder-{user}", "max_tokens": MODES[mode]["room"], "stream": True, "messages": messages}
+    with httpx.stream("POST", TUNNEL, json=body, headers={"Authorization": "Bearer " + key}, timeout=150, trust_env=False) as r:
         r.raise_for_status()
         for line in r.iter_lines():
             if line.startswith("data: {") and (choices := json.loads(line[6:]).get("choices")):
                 if piece := choices[0]["delta"].get("content"): yield piece
 
 
-def say(messages, user): return "".join(stream(messages, user))
+def say(messages, user): return "".join(stream(messages, user, "quick"))
 
 
-def jot(world, notes, said, scene, user):
+def jot(world, notes, said, scene, user, lang="ru"):
     """The script supervisor's notes after a scene: who is where, who holds what, what was promised. Written while the player reads; if it fails, the old notes stay."""
-    about = "\n\n".join(["ПРЕЖНИЙ ЖУРНАЛ:\n" + (notes or "(пусто)"), "ИГРОК:\n" + (said or "(вернулся)"), "СЦЕНА:\n" + scene, "ВСЕГДА ВЕРНО:\n" + world.get("always", "")])
-    new = say([{"role": "system", "content": (HERE / "notes.txt").read_text()}, {"role": "user", "content": about}], user).strip()
-    return new if new.startswith("ГДЕ КТО") and len(new) < 2500 else notes
+    t = TONGUES[lang]
+    about = "\n\n".join(f"{label}:\n{text}" for label, text in zip(t["notes"], (notes or "-", said or t["back"], scene, world.get("always", "-"))))
+    new = say([{"role": "system", "content": (HERE / f"prompts/notes.{lang}.txt").read_text()}, {"role": "user", "content": about}], user).strip()
+    return new if new.startswith(t["first"]) and len(new) < 2500 else notes
 
 
-def attempt(messages, world, user, known):
+def attempt(messages, world, user, known, mode, lang):
     text, shown, head = "", 0, False
-    for piece in stream(messages, user):
+    for piece in stream(messages, user, mode):
         text += piece
         if text.lstrip().count("\n") < (2 if world.get("panel") else 1): continue
-        shot, panel, scene, tail = split(text, world)
+        shot, panel, scene, inner, tail = split(text, world, lang)
         if not scene: continue
         if not head: head = True; yield {"shot": shot, "panel": panel}
-        ready = len(scene) if tail is not None else scene.rfind(" ") + 1   # the last word may be unfinished
-        if wrong(scene[:ready], known): return None
-        if tail is None: ready = min(ready, max(0, len(scene) - 4))        # hold the end back: it may be the beginning of ---
+        over = tail is not None or bool(inner)
+        ready = len(scene) if over else scene.rfind(" ") + 1   # the last word may be unfinished
+        if wrong(scene[:ready], known, lang): return None
+        if not over: ready = min(ready, max(0, len(scene) - 8))           # hold the end back: it may be the beginning of --- or of the thoughts
         if ready > shown: yield {"text": scene[shown:ready]}; shown = ready
-    return parse(text, world, known)
+    return parse(text, world, known, lang)
 
 
 def turns(b, ride):
@@ -115,48 +138,59 @@ def turns(b, ride):
 
 
 def save(b, ride, said, t, note=None):
-    turn = b.execute("insert into turns(ride, said, shot, panel, scene, replies, memory) values(?,?,?,?,?,?,?)",
-                     (ride, said, t["shot"], t.get("panel", ""), t["scene"], json.dumps(t["replies"], ensure_ascii=False), note)).lastrowid
+    turn = b.execute("insert into turns(ride, said, shot, panel, scene, inner, replies, memory) values(?,?,?,?,?,?,?,?)",
+                     (ride, said, t["shot"], t.get("panel", ""), t["scene"], t.get("inner", ""), json.dumps(t["replies"], ensure_ascii=False), note)).lastrowid
     b.execute("update rides set updated=current_timestamp where id=?", (ride,))
     return turn
+
+
+def undone(b, ride):
+    """Going back makes a second story with the same beginning. What happened only in the other one never happened in this one."""
+    return {r["memory"] for r in b.execute("select memory from turns join rides on rides.id=ride where memory is not null and (root=? or rides.id=?) "
+                                           "and memory not in (select memory from turns where ride=? and memory is not null)", (ride["root"] or ride["id"], ride["root"] or ride["id"], ride["id"]))}
+
+
+def unused(b, notes): return [n for n in notes if not b.execute("select 1 from turns where memory=?", (n,)).fetchone()]
 
 
 def person(ride): return f"{ride['user']}:{ride['world']}"
 
 
-def move(ride, world, said, again=False):
+def move(ride, world, said, again=False, mode="quick", wish=None):
     """Pieces of a move: {"shot","panel"}, {"text"}, {"again"} when a bad draft is thrown away, {"done"} at the end, {"error"} on failure. Only a whole turn is kept.
     again: play the last turn over; the old one goes when the new one is ready."""
+    lang = ride["lang"] or "ru"
     with guard:
         if ride["id"] in busy: yield {"error": "busy"}; return
         busy.add(ride["id"])
     try:
-        with db() as b: before = turns(b, ride["id"])
+        with db() as b: before, other = turns(b, ride["id"]), undone(b, ride)
         old = before.pop() if again else None
         if old: said = old["said"]
         recent = before[-WINDOW:]
-        past = memory.recall(person(ride), " ".join([*(t["scene"][-300:] for t in recent[-1:]), said or ""]), [t["scene"] for t in [*recent, *([old] if old else [])]])
+        past = memory.recall(person(ride), " ".join([*(t["scene"][-300:] for t in recent[-1:]), said or ""]), [t["scene"] for t in [*recent, *([old] if old else [])]], other)
         notes = next((t["notes"] for t in reversed(before) if t["notes"]), "")
-        messages = [{"role": "system", "content": prompt(world, ride["role"], past, sum(t["said"] is not None for t in before), notes)}]
+        messages = [{"role": "system", "content": prompt(world, ride["role"], past, sum(t["said"] is not None for t in before), notes, lang, ride["fixes"])}]
         for t in recent:
             if messages[-1]["role"] != "system": messages.append({"role": "user", "content": t["said"] or COMEBACK})
-            messages.append({"role": "assistant", "content": unparse(t, world)})
-        messages.append({"role": "user", "content": said or COMEBACK})
-        known = {w.lower() for w in re.findall(ALIEN, " ".join([world["text"], world["title"], said or "", *(t["scene"] for t in recent)]))}
+            messages.append({"role": "assistant", "content": unparse(t, world, lang)})
+        messages.append({"role": "user", "content": (said or COMEBACK) + (f"\n\n(Director: {WISHES[wish]}.)" if wish else "")})
+        known = {w.lower() for w in re.findall(TONGUES[lang]["alien"], " ".join([world["text"], world["title"], said or "", *(t["scene"] for t in recent)]))}
         for n in range(3):
             if n: yield {"again": True}
-            if got := (yield from attempt(messages, world, ride["user"], known)):
-                note = memory.add(person(ride), str(ride["id"]), said or "(Игрок вернулся.)", got["scene"])
+            if got := (yield from attempt(messages, world, ride["user"], known, mode, lang)):
+                note = memory.add(person(ride), str(ride["id"]), said or TONGUES[lang]["back"], got["scene"])
                 with db() as b:
                     if old: b.execute("delete from turns where id=?", (old["id"],))
                     turn = save(b, ride["id"], said, got, note)
-                if old and old["memory"]: memory.forget(person(ride), [old["memory"]])
+                    gone = unused(b, [old["memory"]]) if old and old["memory"] else []
+                if gone: memory.forget(person(ride), gone)
                 break
         else: yield {"error": "form"}; return
     except httpx.HTTPError as e: yield {"error": type(e).__name__}; return
     finally: busy.discard(ride["id"])
-    yield {"done": got}   # from here on the player reads and may move, while the notes are being written
-    try: new = jot(world, notes, said, got["scene"], ride["user"])
+    yield {"done": {**got, "id": turn}}   # from here on the player reads and may move, while the notes are being written
+    try: new = jot(world, notes, said, got["scene"], ride["user"], lang)
     except httpx.HTTPError: new = notes
     if new:
         with db() as b: b.execute("update turns set notes=? where id=?", (new, turn))

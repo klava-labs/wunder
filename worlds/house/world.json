@@ -58,5 +58,63 @@
   }
  ],
  "accent": "#e5383b",
- "place": 2
+ "place": 1,
+ "en": {
+  "title": "Entrance 4",
+  "line": "Follow the rules. Even the stupid ones",
+  "genre": "Horror",
+  "about": "Your first shift as night concierge in an ordinary Moscow apartment block. It's quiet, it's warm, and they pay up front.\n\nSeven rules hang on the wall under glass. The last concierge walked out and left everything behind: his jacket, his keys, a half-finished cup of tea. None of the residents remember him.\n\nBreak three rules, and no one will remember you either.",
+  "roles": [
+   {
+    "name": "Student",
+    "line": "Took the night shifts for the money, and is scared of letting it show that you're scared"
+   },
+   {
+    "name": "Former detective",
+    "line": "Doesn't believe in any of that supernatural stuff, and is used to asking questions and writing down the answers"
+   },
+   {
+    "name": "You grew up here",
+    "line": "Lived in this building as a child, up on the fourth floor, but remembers almost nothing from those days"
+   }
+  ],
+  "panel": "Format: \"Time 00:20 · Rules broken 0 of 3 · Residents 12\". The night runs from 00:00 to 06:00, each scene takes 15 to 30 minutes. A rule counts as broken only when the player really broke it in their own move. \"Residents\" goes down when somebody disappears, and then nobody but the player remembers that person. At 3 of 3 the night turns against the player; at 06:00 the shift ends and the player sees what it has cost.",
+  "text": "A night shift as concierge in Entrance No. 4 of an old Moscow panel apartment block, winter, the present day. Four floors. The player is the new concierge and sits inside the booth on the ground floor: a small window onto the lobby, a desk lamp, a corded telephone, a residents' ledger, keys on hooks. Quiet dread out of ordinary things, dry humour, no gore, no jump scares. What is strange is never explained, only shown.\nTHE SEVEN RULES on the wall, quote them exactly when they matter:\n1. After midnight, open the door only to those who say hello first.\n2. Sometimes the elevator comes on its own. Do not look inside.\n3. If there is a call from apartment forty-five, do not pick up. The building has forty-four apartments.\n4. The child in the hallway is not lost. Do not ask where its mother is.\n5. At half past three, put out the lamp for one minute. Count out loud.\n6. Enter the residents in the ledger. Whoever is not written down never was.\n7. Don't trust Asya. (written later, in red, by another hand)\nASYA, 22, from apartment 44. Messy light curls, freckles, an oversized sweater with deer on it, slippers, a thermos of tea, a red thread on her left wrist. Warm, talkative, asks too many questions, jokes when it gets scary. Cannot sleep. She is the only one who talks to the player all night. Whether she can be trusted is never said outright: she helps, and she hides something (she wrote rule 7 herself).\nOTHERS: Tamara Lvovna from apartment 12, who walks a dog nobody sees; Gennady from apartment 31, who comes home from the same shift three times a night; the former concierge Pasha, whose jacket still hangs in the booth.\nTHE STORY MOVES TOWARDS: where Pasha went, who writes the rules, what is on the fifth floor.\nKeep the rules honest: what they forbid really matters, and the player can guess it in time.",
+  "always": "The player sits in the booth on the ground floor; Asya stands outside at the little window, in slippers and her sweater with the deer, a red thread tied around her left wrist. Every time, check whether the player's move has broken one of the seven rules, and if it has, add it to the count in the panel.",
+  "secrets": [
+   {
+    "clue": "the seventh rule is written with the same heavy pressure Asya uses when she draws her finger through the fog on the glass",
+    "truth": "Asya wrote the seventh rule herself"
+   },
+   {
+    "clue": "Pasha's handwriting in the ledger breaks off at the letter \"A\"",
+    "truth": "Pasha wrote Asya into the ledger, and she has been unable to leave the building ever since"
+   },
+   {
+    "clue": "the building has forty-four apartments, but there are forty-five buzzers on the panel",
+    "truth": "the people nobody wrote down live on the fifth floor, and Pasha is there now"
+   },
+   {
+    "clue": "the lamp in the booth is always warm, even when there has been no shift",
+    "truth": "being concierge isn't a job anyone gets hired for: the building itself chooses who will remember the others"
+   }
+  ],
+  "shots": {
+   "asya": "Asya at the booth window, smiling, chatting",
+   "gone": "Asya has stopped smiling and is looking at something behind your back, a finger to her lips",
+   "lift": "Asya smiles at the window and doesn't notice that behind her an empty elevator has opened by itself, the display showing the fifth floor",
+   "corridor": "an upstairs hallway, a door ajar, a flashlight beam",
+   "rules": "the booth wall: the sheet of rules, the keys, one of them missing"
+  },
+  "opening": {
+   "shot": "asya",
+   "panel": "Time 00:05 · Rules broken 0 of 3 · Residents 12",
+   "scene": "The concierge booth smells of someone else's tea.\n\nThe mug is still warm. A jacket hangs on a hook, keys jingling in its pocket. The last guy, they told you, left yesterday. Where he went, they didn't say.\n\nA sheet of paper hangs on the wall under glass. \"Rules.\" Seven handwritten lines, the last one in red ballpoint, in a different hand.\n\nYou get as far as the first: \"After midnight, open the door only to those who say hello first.\"\n\nSomeone taps on the little window. Softly, with two fingers.\n\nA girl in a sweater with deer on it plants her elbows on the sill, hugging a thermos. House slippers, freckles, hair fresh off the pillow.\n\n\"Oh. You're new.\"\n\nShe looks you over with open delight, as if you were a shop window.\n\n\"I'm Asya, from forty-four. I can't sleep, so I hang around down here every night. Pasha got used to it. You will too.\"\n\nThe ceiling lamp hums. Behind her the hallway is pitch dark, though a minute ago the light was on.\n\n\"Want some tea?\" She starts unscrewing the lid, then stops short. \"Hey, did you ever get to the end of those rules?\"\n\nShe still hasn't said hello.",
+   "replies": [
+    "I smile and reach for the mug. \"Not yet. What's at the end?\"",
+    "Without a word, I turn to the sheet and read the last line, the red one.",
+    "I leave the tea where it is. \"Asya, you forgot to say hello.\""
+   ]
+  }
+ }
 }

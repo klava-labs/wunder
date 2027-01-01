@@ -20,7 +20,7 @@ def lock(password):
     return f"{salt.hex()}:{scrypt(password, salt)}"
 
 
-NOBODY = lock("никто")
+NOBODY = lock("nobody")
 
 
 def fits(password, stored):
@@ -33,10 +33,10 @@ def no(code, text): raise HTTPException(code, text)
 
 def clean_name(name):
     name = " ".join(name.split())
-    return name if 2 <= len(name) <= 30 else no(400, "Имя: от 2 до 30 букв")
+    return name if 2 <= len(name) <= 30 else no(400, "name_length")
 
 
-def clean_password(password): return password if 8 <= len(password) <= 200 else no(400, "Пароль: не короче 8 знаков")
+def clean_password(password): return password if 8 <= len(password) <= 200 else no(400, "password_length")
 
 
 def open_session(b, user):
@@ -55,16 +55,16 @@ def who(token):
 def newcomer(b, ref):
     """A guest plays without an account and keeps the stories after registering."""
     came = b.execute("select id from users where code=? and email is not null", (ref or "",)).fetchone()
-    return b.execute("insert into users(name, code, came_from) values('Гость', ?, ?)", (secrets.token_hex(4), came and came["id"])).lastrowid
+    return b.execute("insert into users(name, code, came_from) values('', ?, ?)", (secrets.token_hex(4), came and came["id"])).lastrowid
 
 
 def register(me, email, name, password, adult, ref):
     email, name, password = email.strip().lower(), clean_name(name), clean_password(password)
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", email) or len(email) > 200: no(400, "Проверь адрес почты")
-    if not adult: no(400, "Вундер только для тех, кому есть 18")
-    if me and me["email"]: no(400, "Ты уже вошёл")
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]{2,}", email) or len(email) > 200: no(400, "bad_email")
+    if not adult: no(400, "adults_only")
+    if me and me["email"]: no(400, "already_in")
     with base() as b:
-        if b.execute("select 1 from users where email=?", (email,)).fetchone(): no(409, "Такая почта уже есть. Попробуй войти")
+        if b.execute("select 1 from users where email=?", (email,)).fetchone(): no(409, "email_taken")
         user = me["id"] if me else newcomer(b, ref)
         b.execute("update users set email=?, name=?, pass=? where id=?", (email, name, lock(password), user))
         b.execute("delete from sessions where user=?", (user,))
@@ -76,18 +76,18 @@ def login(email, password, ip):
     with base() as b:
         b.execute("delete from tries where at<?", (now - 900,))
         tries = lambda w: b.execute("select count(*) from tries where who=?", (w,)).fetchone()[0]  # noqa: E731
-        if tries(email) >= 10 or tries(ip) >= 50: no(429, "Слишком много попыток. Подожди 15 минут")
+        if tries(email) >= 10 or tries(ip) >= 50: no(429, "too_many_tries")
         user = b.execute("select * from users where email=?", (email,)).fetchone()
         right = fits(password, user and user["pass"])
         if right: return open_session(b, user["id"])
         b.executemany("insert into tries values(?,?)", [(email, now), (ip, now)])
-    no(401, "Почта или пароль не подходят")
+    no(401, "wrong_login")
 
 
 def change(me, token, name, old, new):
     with base() as b:
         if name is not None: b.execute("update users set name=? where id=?", (clean_name(name), me["id"]))
         if new is not None:
-            if not fits(old or "", me["pass"]): no(403, "Старый пароль не подходит")
+            if not fits(old or "", me["pass"]): no(403, "wrong_old_password")
             b.execute("update users set pass=? where id=?", (lock(clean_password(new)), me["id"]))
             b.execute("delete from sessions where user=? and token<>?", (me["id"], sha(token)))

@@ -11,7 +11,7 @@ from klava_mind.search import Searcher     # noqa: E402
 from klava_mind.store import Store, view   # noqa: E402
 
 EMBEDDER = Embedder(HOME / "model")
-BONDS = "Обещаю, клянусь, даю слово. Меня зовут, моё имя."   # characters always remember this
+BONDS = "Обещаю, клянусь, даю слово. Меня зовут, моё имя. I promise, I swear, my name is."   # characters always remember this
 
 
 class Memory:
@@ -32,12 +32,12 @@ class Memory:
             if turns is None: turns = [i for i, in store.con().execute("select id from turns where person=?", (player,))]
             store.hide(player, turns); store.erase(turns)
 
-    def recall(self, player, query, recent):
-        """Up to five past turns for this one: on the same subject, and promises and names. ``recent``: scenes the model sees anyway."""
+    def recall(self, player, query, recent, undone=()):
+        """Up to five past turns for this one: on the same subject, and promises and names. ``recent``: scenes the model sees anyway; ``undone``: turns the player went back from."""
         with self.store.visit() as store:
-            found = {h.id: h for q, k in ((BONDS, 2), (query, 3 + len(recent))) for h in self.searcher.search(q, player, k)}
+            found = {h.id: h for q, k in ((BONDS, 2), (query, 3 + len(recent) + len(undone))) for h in self.searcher.search(q, player, k)}
             texts = store.texts(player, list(found))
-        fresh = [i for i in found if not any(scene in texts[i] for scene in recent)][:5]
+        fresh = [i for i in found if i not in undone and not any(scene in texts[i] for scene in recent)][:5]
         return [f"[{found[i].at[:10]}] {view(texts[i], 420, 120)}" for i in sorted(fresh)]
 
     def met(self, player):

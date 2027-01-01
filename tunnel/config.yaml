@@ -47,6 +47,14 @@ model_list:
       api_base: os.environ/OPENROUTER_API_BASE
       input_cost_per_token: 0
       output_cost_per_token: 0
+  - model_name: free-deep   # the same model, thinking hard: half a minute, better scenes in 10 blind comparisons of 12
+    litellm_params:
+      model: openrouter/particle-ai/particle-1:free
+      extra_body: {reasoning: {effort: high}}
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: os.environ/OPENROUTER_API_BASE
+      input_cost_per_token: 0
+      output_cost_per_token: 0
   - model_name: free-backup
     litellm_params:
       model: openrouter/nvidia/nemotron-3.5-super-vl:free
@@ -57,11 +65,13 @@ model_list:
       output_cost_per_token: 0
 
 router_settings:
-  num_retries: 1
-  timeout: 60
+  num_retries: 3   # a free model is often busy for a second or two
+  retry_after: 2
+  timeout: 150
   fallbacks:
     - move: [move-backup]
     - free: [free-backup]
+    - free-deep: [free]
     - scene: [scene-backup, move]
 
 litellm_settings:
