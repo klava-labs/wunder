@@ -366,7 +366,7 @@ def test_rewriting_with_a_wish(new, model):
 
 def test_every_error_and_mode_has_words():
     js = (main.HERE / "static/words.js").read_text(); code = "".join((main.HERE / f).read_text() for f in ("main.py", "people.py", "builder.py", "agents.py"))
-    silent = {"start_first", "no_mode", "no_picture", "no_file", "no_address", "bad_world", "already_in", "nothing_to_replay", "say_something", "need_account", "no_voice", "no_mode", "bad_world", "no_part"}   # only a broken page can get these
+    silent = {"start_first", "no_mode", "no_picture", "no_file", "no_address", "bad_world", "already_in", "nothing_to_replay", "say_something", "need_account", "no_voice", "no_mode", "bad_world", "no_part", "no_scene"}   # only a broken page can get these
     for key in {k.split(":")[0] for k in engine.re.findall(r'no\(\d+, f?"([a-z_:{]+)', code)} - silent: assert js.count(f"{key}:") >= 2, key
     for mode in engine.MODES: assert js.count(f"{mode}: [") == 2
 
