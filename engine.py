@@ -1,10 +1,10 @@
 """One move of the game: gather what the model must know, put its text on the screen as it is written, check it, keep it."""
-import json, os, re, threading
+import json, os, re, secrets as chance, threading
 from pathlib import Path
 
 import httpx
 
-import base
+import base, sound
 from base import base as db
 from memory import Memory
 
@@ -20,6 +20,13 @@ TONGUES = {
            "alien": r"[^\W\d_\u0000-\u024f]+", "puppet": r"[\"”]\s*you (ask|say|answer|whisper|reply|mutter)\b|(?m:^)You (ask|say|answer|whisper|reply):"},
 }
 WISHES = {"shorter": "make it about half as long", "action": "let more happen, with less talk", "talk": "give them more lines to say to each other", "softer": "make it warmer and calmer"}
+TWISTS = {   # moves without words of your own
+    "on": "The player waits. Let the others act among themselves and with the world; stop at the next moment that needs the player's answer",
+    "event": "Right now something nobody expected happens. It grows out of this world, changes the situation and cannot be ignored",
+    "luck": "The player acts and trusts luck. The dice show {n} of 20. 1 to 5: it goes badly and costs something; 6 to 10: it fails; 11 to 15: it works, but with a catch; 16 to 20: it works better than hoped. Show the result honestly through events, never name the number",
+    "end": "Lead the story to its ending now: the ending this player has earned by what they did and promised. Answer the main question, say goodbye to everybody who mattered, close with one image. The three replies are three ways to leave the last scene",
+}
+STYLES = {"tender": "tender: feelings, glances, closeness, soft light", "tense": "hard and tense: short sentences, speed, danger, no ornaments", "funny": "funny: quick banter, absurd details, deadpan", "rich": "literary: rich sound, smell and light, slow and precise"}
 PACE = 6     # moves between two secrets of a world
 MODES = {   # quality of the telling: the role in the gateway and how much may be written, thinking included
     "quick": {"role": "free", "room": 1500},
@@ -48,12 +55,14 @@ def secrets(world, moves):
     return "\n".join(lines)
 
 
-def prompt(world, role, past, moves, notes, lang="ru", fixes=""):
+def prompt(world, role, past, moves, notes, lang="ru", fixes="", style="", about=""):
     t = TONGUES[lang]
     shots = "\n".join(f"{key}: {when}" for key, when in world["shots"].items())
     rules = (HERE / "prompts/engine.txt").read_text().replace("{VOICE}", t["voice"]).replace("{LANGUAGE}", t["name"]).replace("{YOU_ASK}", t["ask"])
     parts = [rules, "WORLD\n" + world["text"]]
     if role: parts.append("WHO THE PLAYER IS: " + role)
+    if about: parts.append("THE PLAYER ABOUT THEMSELVES, true in every world. Use it lightly and only when it fits:\n" + about)
+    if style: parts.append("MANNER of this telling: " + STYLES[style])
     if world.get("secrets"): parts.append(secrets(world, moves))
     parts.append("PICTURES, two for a scene: one word at the very start for the moment it opens with, one at the very end for its last moment. Who stands before the player must be in the picture; never contradict what it shows:\n" + shots)
     form = "<picture word, the beginning>\n" + (t["panel"] + ": <...>\n" if world.get("panel") else "") + "<scene>\n" + (t["inner"] + ": <...>\n" if world.get("inner") else "") + "---\n<reply 1>\n<reply 2>\n<reply 3>\n<picture word, the last moment>"
@@ -117,6 +126,21 @@ def jot(world, notes, said, scene, user, lang="ru"):
     return new if new.startswith(t["first"]) and len(new) < 2500 else notes
 
 
+
+def perform(scene, inner, known, user):
+    """The scene as a script for voices. ``known``: who has which voice in this story, new people are added to it."""
+    ask = (HERE / "prompts/script.txt").read_text().replace("{KNOWN}", ", ".join(known) or "none yet")
+    spoken = [p["text"] for p in sound.pieces(scene) if p["spoken"]]
+    try: answer = say([{"role": "system", "content": ask}, {"role": "user", "content": scene + "\n\nSPOKEN PIECES\n" + "\n".join(f"{n}. {t}" for n, t in enumerate(spoken, 1))}], user)
+    except httpx.HTTPError: answer = ""
+    lines = sound.script(scene, answer)
+    speakers = [l["who"] for l in lines if l["who"]]
+    if inner and speakers:
+        who = max(speakers, key=speakers.count)
+        lines.append({"who": who, "sex": next(l["sex"] for l in lines if l["who"] == who), "mood": "private thought, very soft, close to the ear", "text": inner, "inner": True})
+    return sound.cast(lines, known)
+
+
 def attempt(messages, world, user, known, mode, lang):
     text, shown, head = "", 0, False
     for piece in stream(messages, user, mode):
@@ -138,8 +162,8 @@ def turns(b, ride):
 
 
 def save(b, ride, said, t, note=None):
-    turn = b.execute("insert into turns(ride, said, shot, panel, scene, inner, replies, memory) values(?,?,?,?,?,?,?,?)",
-                     (ride, said, t["shot"], t.get("panel", ""), t["scene"], t.get("inner", ""), json.dumps(t["replies"], ensure_ascii=False), note)).lastrowid
+    turn = b.execute("insert into turns(ride, said, shot, panel, scene, inner, replies, memory, art) values(?,?,?,?,?,?,?,?,?)",
+                     (ride, said, t["shot"], t.get("panel", ""), t["scene"], t.get("inner", ""), json.dumps(t["replies"], ensure_ascii=False), note, t.get("art") or chance.token_hex(8))).lastrowid
     b.execute("update rides set updated=current_timestamp where id=?", (ride,))
     return turn
 
@@ -156,7 +180,7 @@ def unused(b, notes): return [n for n in notes if not b.execute("select 1 from t
 def person(ride): return f"{ride['user']}:{ride['world']}"
 
 
-def move(ride, world, said, again=False, mode="quick", wish=None):
+def move(ride, world, said, again=False, mode="quick", wish=None, twist=None, about=""):
     """Pieces of a move: {"shot","panel"}, {"text"}, {"again"} when a bad draft is thrown away, {"done"} at the end, {"error"} on failure. Only a whole turn is kept.
     again: play the last turn over; the old one goes when the new one is ready."""
     lang = ride["lang"] or "ru"
@@ -170,11 +194,11 @@ def move(ride, world, said, again=False, mode="quick", wish=None):
         recent = before[-WINDOW:]
         past = memory.recall(person(ride), " ".join([*(t["scene"][-300:] for t in recent[-1:]), said or ""]), [t["scene"] for t in [*recent, *([old] if old else [])]], other)
         notes = next((t["notes"] for t in reversed(before) if t["notes"]), "")
-        messages = [{"role": "system", "content": prompt(world, ride["role"], past, sum(t["said"] is not None for t in before), notes, lang, ride["fixes"])}]
+        messages = [{"role": "system", "content": prompt(world, ride["role"], past, sum(t["said"] is not None for t in before), notes, lang, ride["fixes"], ride["style"], about)}]
         for t in recent:
             if messages[-1]["role"] != "system": messages.append({"role": "user", "content": t["said"] or COMEBACK})
             messages.append({"role": "assistant", "content": unparse(t, world, lang)})
-        messages.append({"role": "user", "content": (said or COMEBACK) + (f"\n\n(Director: {WISHES[wish]}.)" if wish else "")})
+        messages.append({"role": "user", "content": (said or COMEBACK) + "".join(f"\n\n(Director: {d}.)" for d in (twist, wish and WISHES[wish]) if d)})
         known = {w.lower() for w in re.findall(TONGUES[lang]["alien"], " ".join([world["text"], world["title"], said or "", *(t["scene"] for t in recent)]))}
         for n in range(3):
             if n: yield {"again": True}

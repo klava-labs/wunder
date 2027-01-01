@@ -1,8 +1,9 @@
 import { WORDS } from './words.js';
+import { cinema } from './cinema.js';
 
 const app = document.getElementById('app');
 const PATHS = {
-  back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pen: 'M4 20l1-4L16 5l3 3L8 19l-4 1z', up: 'M12 19V5M6 11l6-6 6 6', bin: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12', plus: 'M12 5v14M5 12h14', down: 'M7 10l5 5 5-5',
+  back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', pen: 'M4 20l1-4L16 5l3 3L8 19l-4 1z', up: 'M12 19V5M6 11l6-6 6 6', play: 'M7 4.5l12 7.5-12 7.5z', pause: 'M8 5v14M16 5v14', image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', bin: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12', plus: 'M12 5v14M5 12h14', down: 'M7 10l5 5 5-5',
   worlds: 'M4 5h7v14H4zM15 5h5v14h-5z', stories: 'M5 4h14v16l-7-4-7 4z', undo: 'M9 7L5 11l4 4M5 11h9a5 5 0 010 10h-3', memory: 'M6 4h12v16H6zM9 9h6M9 13h4', close: 'M6 6l12 12M18 6L6 18',
 };
 const cookie = document.cookie.match(/(?:^|; )lang=(en|ru)/)?.[1];
@@ -126,7 +127,7 @@ function meet(list) {
     box.replaceChildren(
       h('div', { class: 'words' }, line > 0 && h('p', { class: 'before' }, lines[line - 1]), h('p', { class: 'line' }, spoken(lines[line]) ?? lines[line]),
         h('div', { class: 'answers' }, o.replies.map(text => h('button', { type: 'button', onclick: async e => { e.currentTarget.disabled = true; await answer(text); } }, text)))),
-      h('div', { class: 'pic' }, h('img', { src: media(w, o.shot), alt: '' }), list.length > 1 && h('div', { class: 'turn' }, tool(T.previous, 'back', turn(-1)), tool(T.next, 'next', turn(1)))));
+      h('div', { class: 'pic' }, h('img', { src: o.art === 'ready' ? `/art/${o.id}` : media(w, o.shot), alt: '' }), list.length > 1 && h('div', { class: 'turn' }, tool(T.previous, 'back', turn(-1)), tool(T.next, 'next', turn(1)))));
   };
   return draw().then(() => box);
 }
@@ -177,8 +178,41 @@ async function play(id) {
   const said = first, note = flash; first = null; flash = '';
   let busy = false, over = false, lastTurn = null;   // lastTurn: the scene on the screen, the place to come back to
 
-  const shots = Object.fromEntries(w.shots.map(s => [s, h('img', { src: media(w.id, s), alt: '' })]));
-  const picture = shot => { for (const [s, img] of Object.entries(shots)) img.classList.toggle('on', s === shot); };
+  // The picture: what is drawn for this very scene, and a ready one of the world until then
+  const frame = h('div', { class: 'frame' }), status = h('p', { class: 'drawing', role: 'status' }), turns = [];   // turns: {id, shot, art, place}
+  let shown = null;
+  const picture = url => {
+    if (frame.dataset.url === url) return;
+    frame.dataset.url = url; const img = h('img', { src: url, alt: '', class: url.startsWith('/art/') ? 'art' : undefined });
+    img.onload = () => { if (frame.dataset.url !== url) return; status.before(img); requestAnimationFrame(() => img.classList.add('on')); setTimeout(() => frame.querySelectorAll('img').forEach(e => e !== img && e.remove()), 900); };
+  };
+  const look = t => {
+    shown = t; if (!t) return;
+    picture(t.art === 'ready' ? `/art/${t.id}` : media(w.id, t.shot));
+    watchButton.hidden = !t;
+    status.replaceChildren(...(t.art === 'drawing' ? [T.drawing] : t.art !== 'ready' && ride.draws && t.said ? [press('', () => draw(t), icon('image'), T.draw)] : []));
+  };
+  const watch = async t => {   // a picture takes about a minute, the reading goes on meanwhile
+    while (t.art === 'drawing' && frame.isConnected) {
+      await new Promise(r => setTimeout(r, 2500));
+      const r = await fetch(`/art/${t.id}`).catch(() => null);
+      if (r && r.status !== 202) { t.art = r.ok ? 'ready' : ''; if (shown === t) look(t); }
+    }
+  };
+  const draw = async t => { t.art = (await api(`/art/${t.id}`, { method: 'POST' })).art; look(t); watch(t); };
+  const rehearse = t => { if (ride.speaks && localStorage.aloud) api(`/sound/${t.id}`, { method: 'POST' }).then(() => fetch(`/sound/${t.id}/0`)).catch(() => {}); };   // who listens once gets the next scene ready in advance
+  const film = () => (localStorage.aloud = 1) && cinema(shown, { h, tool, press, T, api, kind: w.ambience,
+    picture: t => t.art === 'ready' ? `/art/${t.id}` : media(w.id, t.shot),
+    before: t => { const p = turns[turns.indexOf(t) - 1]; return p && (p.art === 'ready' ? `/art/${p.id}` : media(w.id, p.shot)); },
+    next: t => turns[turns.indexOf(t) + 1],
+    choose: async text => { const last = turns.at(-1); await move(text); return turns.at(-1) !== last && turns.at(-1); } });
+  const watchButton = h('button', { type: 'button', class: 'button film-button', hidden: true, onclick: film }, icon('play'), T.play_scene);
+  const gallery = () => {
+    const all = turns.filter(t => t.art === 'ready'), close = tool(T.close, 'close', () => sheet.remove());
+    const sheet = h('section', { class: 'memory', 'aria-label': T.pictures, onkeydown: e => { if (e.key === 'Escape') close.click(); } }, h('header', {}, h('h2', {}, T.pictures), close),
+      h('div', {}, all.length ? h('div', { class: 'gallery' }, all.map(t => h('button', { type: 'button', 'aria-label': t.said, onclick: () => { sheet.remove(); roll.scrollTo({ top: t.place.offsetTop - story.offsetTop - 12 }); look(t); } }, h('img', { src: `/art/${t.id}`, alt: '', loading: 'lazy' })))) : h('p', { class: 'lead' }, T.pictures_empty)));
+    side.append(sheet); close.focus();
+  };
   const meterBox = h('div', { class: 'meter' }), story = h('section', { class: 'story', 'aria-live': 'polite' }), replies = h('div', { class: 'replies' });
   const roll = h('div', { class: 'roll' }, story, replies);
   const box = h('textarea', { rows: 1, maxLength: 500, placeholder: T.own, 'aria-label': T.your_reply });
@@ -203,9 +237,11 @@ async function play(id) {
   const offer = (list, again) => {
     const wishes = h('div', { class: 'chips', hidden: true }, Object.entries(T.wishes).map(([k, label]) => press('', () => move(null, true, k || undefined), label)));
     const open = press('plain', () => { wishes.hidden = !wishes.hidden; open.setAttribute('aria-expanded', String(!wishes.hidden)); roll.scrollTop = roll.scrollHeight; }, T.rewrite);
+    const twists = h('div', { class: 'chips', hidden: true }, Object.entries(T.twists).map(([k, label]) => press('', () => move(T.twist_said[k], false, undefined, k), label)));
+    const other = press('plain', () => { twists.hidden = !twists.hidden; other.setAttribute('aria-expanded', String(!twists.hidden)); roll.scrollTop = roll.scrollHeight; }, T.other_move);
     replies.replaceChildren(...list.map(text => h('div', { class: 'reply' },
       tool(T.change_first + text, 'pen', () => { box.value = text + ' '; box.focus(); box.setSelectionRange(box.value.length, box.value.length); typed(); }, 'edit'),
-      press('send', () => move(text), text))), again ? h('div', { class: 'redo' }, open, wishes) : '');
+      press('send', () => move(text), text))), h('div', { class: 'redo' }, h('div', { class: 'two' }, other, again && open), twists, wishes));
   };
   const top = e => roll.scrollTo({ top: e.offsetTop - story.offsetTop - 12, behavior: 'smooth' });
   const wall = () => {
@@ -213,10 +249,10 @@ async function play(id) {
     replies.replaceChildren(h('div', { class: 'stop' }, h('h2', {}, T.wall), h('p', {}, T.wall_about), link(`/join?next=/play/${id}`, { class: 'button' }, T.register)));
   };
 
-  async function move(said, redo = false, wish) {
+  async function move(said, redo = false, wish, twist) {
     if (busy || over) return;
     busy = true; typed();
-    const kept = [...story.childNodes], offers = [...replies.childNodes], shot = w.shots.find(s => shots[s].classList.contains('on')), meant = panel;
+    const kept = [...story.childNodes], offers = [...replies.childNodes], meant = panel, seen = shown;
     story.querySelectorAll('.note').forEach(e => e.remove());
     if (redo) story.lastElementChild.remove();
     for (const e of story.children) if (!(redo && e === story.lastElementChild)) e.classList.add('old');
@@ -225,7 +261,7 @@ async function play(id) {
     story.style.minHeight = anchor.offsetTop - story.offsetTop + roll.clientHeight + 'px'; top(anchor);
     let text = '', rest = '', done = false;
     try {
-      const r = await fetch(`/api/rides/${id}/move`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ said, redo, wish }) });
+      const r = await fetch(`/api/rides/${id}/move`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ said, redo, wish, twist }) });
       if (r.status === 402) { story.replaceChildren(...kept); wall(); return; }
       if (!r.ok) throw Error();
       const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -233,15 +269,16 @@ async function play(id) {
         const ready = (rest + part.value).split('\n'); rest = ready.pop();
         for (const e of ready.map(JSON.parse)) {
           if (e.error) throw Error(e.error);
-          if (e.shot) { picture(e.shot); if (e.panel) meter(e.panel); }
+          if (e.said) line.querySelector('p').textContent = said = e.said;
+          if (e.panel) meter(e.panel);
           if (e.text) { wait.remove(); write(page, text += e.text); }
           if (e.again) { text = ''; write(page, ''); page.before(wait); }
-          if (e.done) { done = true; lastTurn = e.done.id; wait.remove(); write(page, e.done.scene); aloud(page, e.done.inner); picture(e.done.shot); meter(e.done.panel); offer(e.done.replies, !!said || redo); }
+          if (e.done) { done = true; lastTurn = e.done.id; wait.remove(); write(page, e.done.scene); aloud(page, e.done.inner); if (redo) turns.pop(); turns.push({ ...e.done, said: said ?? seen?.said ?? '', place: page }); look(turns.at(-1)); watch(turns.at(-1)); rehearse(turns.at(-1)); meter(e.done.panel); offer(e.done.replies, !!said || redo); }
         }
       }
       if (!done) throw Error();
     } catch {
-      story.replaceChildren(...kept); picture(shot); meter(meant); replies.replaceChildren(...offers);
+      story.replaceChildren(...kept); look(seen); meter(meant); replies.replaceChildren(...offers);
       for (const e of story.children) e.classList.remove('old');
       say(T.lost_line, 'note');
       if (said) box.value = said; else if (!redo) replies.replaceChildren(press('button', () => move(null), T.try_again));
@@ -271,15 +308,22 @@ async function play(id) {
   };
   const knob = tool(T.memory, 'memory', remember);
 
-  if (info.comic && lang === 'ru') story.append(h('img', { class: 'comic', src: media(w.id, info.comic), alt: T.comic }));
+  if (info.comic && lang === 'ru' && ride.turns.length) story.append(h('img', { class: 'comic', src: media(w.id, info.comic), alt: T.comic }));
   ride.turns.forEach((t, n) => {
     const e = [t.said && answer(t.said, ride.turns[n - 1]?.id), scene()]; write(e[1], t.scene); aloud(e[1], t.inner);
+    turns.push({ ...t, place: e[1] });
     if (n < ride.turns.length - 1) e.forEach(x => x && x.classList.add('old'));
   });
   const end = ride.turns.at(-1); lastTurn = end?.id ?? null;
   if (note) say(note, 'note');
-  picture(end?.shot ?? w.shots[0]); meter(end?.panel ?? ''); if (end) offer(end.replies, !!end.said); typed();
+  if (turns.length) look(turns.at(-1)); else picture(media(w.id, w.shots[0]));
+  roll.onscroll = () => {   // scrolling back through the story turns the pictures back too
+    if (busy) return; const line = roll.scrollTop + roll.clientHeight * .4, t = turns.findLast(t => t.place.offsetTop - story.offsetTop <= line) ?? turns[0];
+    if (t && t !== shown) look(t);
+  };
+  meter(end?.panel ?? ''); if (end) offer(end.replies, !!end.said); typed();
   app.addEventListener('shown', () => {
+    turns.forEach(t => t.art === 'drawing' && watch(t));
     if (ride.writing) {   // a scene is still being written since last time: wait for it
       busy = true; typed(); replies.replaceChildren(h('p', { class: 'plain' }, T.still_writing)); roll.scrollTop = roll.scrollHeight;
       return setTimeout(() => location.pathname === `/play/${id}` && show(), 1500);
@@ -289,12 +333,18 @@ async function play(id) {
     if (note) { roll.scrollTop = roll.scrollHeight; return; }
     const you = [...story.querySelectorAll('.mine')].pop(); if (you) roll.scrollTop = you.offsetTop - story.offsetTop - 12;
   }, { once: true });
-  side.append(h('div', { class: 'bar' }, meterBox, knob, quality()), roll, form);
-  return h('div', { class: 'play' }, h('div', { class: 'frame' }, Object.values(shots), link(`/w/${w.id}`, { class: 'icon', 'aria-label': T.leave, title: T.leave }, icon('back'))), side);
+  side.append(h('div', { class: 'bar' }, meterBox, knob, quality(ride)), roll, form);
+  const keys = e => {   // 1, 2, 3: the three replies
+    if (!side.isConnected) return removeEventListener('keydown', keys);
+    if (/^[123]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && !/TEXTAREA|INPUT/.test(document.activeElement.tagName)) (document.querySelectorAll('.cinema .answers button:not(.again)')[e.key - 1] ?? (document.querySelector('.cinema') ? null : replies.querySelectorAll('.send')[e.key - 1]))?.click();
+  };
+  addEventListener('keydown', keys);
+  frame.append(status, link(`/w/${w.id}`, { class: 'icon', 'aria-label': T.leave, title: T.leave }, icon('back')), ride.draws && tool(T.pictures, 'grid', gallery, 'icon right'), ride.speaks && watchButton);
+  return h('div', { class: 'play' }, frame, side);
 }
 
-// How well the story is told: one choice for all stories
-function quality() {
+// How well the story is told: one choice for all stories. And in what manner: for this one
+function quality(ride) {
   if (!me?.modes) return '';
   const title = m => T.modes[m.id][0];
   const label = h('span', {}, title(me.modes.find(m => m.id === me.mode))), button = h('button', { type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false', title: T.quality }, label, icon('down'));
@@ -303,13 +353,17 @@ function quality() {
   menu.append(...me.modes.map(m => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(m.id === me.mode), onclick: async e => {
     const chosen = e.currentTarget;
     await api('/mode', { method: 'POST', body: { mode: m.id } }); me.mode = m.id; label.textContent = title(m);
-    for (const b of menu.children) b.setAttribute('aria-checked', String(b === chosen));
+    for (const b of menu.querySelectorAll('[role]')) b.setAttribute('aria-checked', String(b === chosen));
     open(false); button.focus();
   } }, h('b', {}, title(m)), h('small', {}, m.paid ? T.paid : T.free), h('span', {}, T.modes[m.id][1]))));
+  menu.append(h('div', { class: 'manner' }, h('p', {}, T.manner), h('div', { class: 'chips' }, Object.entries(T.manners).map(([k, name]) => h('button', { type: 'button', 'aria-pressed': String(ride.style === k), onclick: async e => {
+    await api(`/rides/${ride.id}`, { method: 'PATCH', body: { style: k } }); ride.style = k;
+    for (const b of e.target.parentNode.children) b.setAttribute('aria-pressed', String(b === e.target));
+  } }, name)))));
   button.onclick = () => open(menu.hidden);
   box.onkeydown = e => {
     if (e.key === 'Escape') { open(false); button.focus(); }
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...menu.children];
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = [...menu.querySelectorAll('button')];
     if (step && !menu.hidden) { e.preventDefault(); all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus(); }
   };
   addEventListener('pointerdown', e => box.contains(e.target) || open(false));
@@ -321,7 +375,7 @@ function quality() {
 function mine() {
   name(T.stories);
   const row = r => {
-    const e = h('div', { class: 'ride' }, link(`/play/${r.id}`, { tabindex: '-1', 'aria-hidden': 'true' }, h('img', { src: media(r.world, r.shot ?? 'cover'), alt: '' })),
+    const e = h('div', { class: 'ride' }, link(`/play/${r.id}`, { tabindex: '-1', 'aria-hidden': 'true' }, h('img', { src: r.art ? `/art/${r.art}` : media(r.world, r.shot ?? 'cover'), alt: '' })),
       link(`/play/${r.id}`, {}, h('b', {}, r.title), h('p', { class: 'last' }, r.last), h('p', {}, T.moves(r.moves))));
     e.append(tool(T.delete_story(r.title), 'bin', async () => { if (confirm(T.delete_story_sure)) { await api(`/rides/${r.id}`, { method: 'DELETE' }); show(); } }));
     return e;
@@ -370,6 +424,8 @@ async function profile() {
     h('section', { class: 'part' }, h('h2', {}, T.invited), h('p', {}, me.came ? T.invited_some(me.came, me.moves) : T.invited_none)),
     h('section', { class: 'part' }, sender(async d => { await api('/me', { method: 'PATCH', body: { name: d.get('name') } }); await refresh(); show(); }, T.save,
       field(T.call_you, { name: 'name', value: me.name, required: true, minlength: '2', maxlength: '30' }))),
+    h('section', { class: 'part' }, sender(async d => { await api('/me', { method: 'PATCH', body: { about: d.get('about') } }); await refresh(); return T.about_saved; }, T.save,
+      field(T.about_you, { tag: 'textarea', name: 'about', maxlength: '600', placeholder: T.about_you_hint, value: me.about }, T.about_you_why))),
     h('section', { class: 'part' }, h('h2', {}, T.change_password), sender(async (d, f) => { await api('/me', { method: 'PATCH', body: Object.fromEntries(d) }); f.reset(); return T.password_changed; }, T.change_password,
       field(T.old_password, { type: 'password', name: 'old', autocomplete: 'current-password', required: true }), field(T.new_password, { type: 'password', name: 'new', autocomplete: 'new-password', required: true, minlength: '8' }, T.eight))),
     h('section', { class: 'part' }, h('h2', {}, T.leave_for_good), h('p', {}, T.leave_about),

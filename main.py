@@ -1,5 +1,5 @@
 """Wunder: http://127.0.0.1:8100. Start with ./start.sh, which also brings up the model gateway."""
-import io, json, os, queue, re, secrets, threading
+import io, json, os, queue, random, re, secrets, threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -8,7 +8,7 @@ from fastapi import Body, Cookie, Depends, FastAPI, File, Form, Header, Request,
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from PIL import Image
 
-import base, engine, people
+import artist, base, engine, people, sound
 from base import base as db
 from people import COOKIE, no
 
@@ -17,6 +17,7 @@ GUEST_MOVES = 5
 PAID = os.getenv("WUNDER_PAID") == "1"   # modes that cost money are off until the owner turns them on
 SHELVES = (HERE / "worlds", HERE / "more")   # our worlds; more/ stays out of the repository
 KEYS = ("title", "line", "genre")
+casting = threading.Lock()
 
 
 def tongue(lang: str = Cookie(None), accept_language: str = Header("")):
@@ -88,7 +89,7 @@ def get_me(me=Depends(me)):
     with db() as b:
         came = b.execute("select count(*) from users where came_from=? and email is not null", (me["id"],)).fetchone()[0]
         moves = b.execute("select count(distinct memory) from turns join rides on rides.id=ride join users on users.id=rides.user where came_from=? and said is not null", (me["id"],)).fetchone()[0]
-    return {"name": me["name"], "email": me["email"], "code": me["code"], "guest": not me["email"], "came": came, "moves": moves,
+    return {"name": me["name"], "email": me["email"], "code": me["code"], "guest": not me["email"], "about": me["about"], "came": came, "moves": moves,
             "mode": mode_of(me), "modes": [{"id": k, "paid": bool(m.get("paid"))} for k, m in modes().items()]}
 
 
@@ -109,8 +110,10 @@ def logout(response: Response, wunder: str = Cookie(None)):
 
 
 @app.patch("/api/me")
-def change(me=Depends(member), wunder: str = Cookie(None), name=Body(None), old=Body(None), new=Body(None)):
+def change(me=Depends(member), wunder: str = Cookie(None), name=Body(None), old=Body(None), new=Body(None), about=Body(None)):
     people.change(me, wunder, name and str(name), old and str(old), new and str(new))
+    if about is not None:
+        with db() as b: b.execute("update users set about=? where id=?", (str(about).strip()[:600], me["id"]))
 
 
 @app.delete("/api/me")
@@ -121,6 +124,7 @@ def leave(response: Response, me=Depends(member), password=Body("", embed=True))
         mine = [r["id"] for r in b.execute("select id from worlds where owner=?", (me["id"],))]
         b.execute("delete from users where id=?", (me["id"],))
     for p in seen: engine.memory.forget(p)
+    sweep()
     for w in mine: wipe(w)
     response.delete_cookie(COOKIE)
 
@@ -228,6 +232,7 @@ def drop_world(world: str, me=Depends(member)):
         players = [r["user"] for r in b.execute("select distinct user from rides where world=?", (world,))]
         b.execute("delete from worlds where id=?", (world,))
     for p in players: engine.memory.forget(f"{p}:{world}")
+    sweep()
     wipe(world)
 
 
@@ -257,9 +262,9 @@ def begin(request: Request, response: Response, me=Depends(me), lang=Depends(ton
 def rides(me=Depends(me)):
     with db() as b:
         rows = b.execute("select rides.id, world, role, rides.lang, updated, doc, (select scene from turns where ride=rides.id order by id desc limit 1) as scene, "
-                         "(select shot from turns where ride=rides.id order by id desc limit 1) as shot, (select count(*) from turns where ride=rides.id and said is not null) as moves "
+                         "(select shot from turns where ride=rides.id order by id desc limit 1) as shot, (select max(id) from turns where ride=rides.id) as turn, (select art from turns where ride=rides.id order by id desc limit 1) as art, (select count(*) from turns where ride=rides.id and said is not null) as moves "
                          "from rides join worlds on worlds.id=world where user=? order by updated desc, rides.id desc limit 100", (me["id"] if me else 0,)).fetchall()
-    return [{**{k: r[k] for k in ("id", "world", "shot", "updated", "moves")}, "role": r["role"].split(".")[0], "title": told(json.loads(r["doc"]), r["lang"])["title"], "last": (r["scene"] or "").split("\n")[-1][:140]} for r in rows]
+    return [{**{k: r[k] for k in ("id", "world", "shot", "updated", "moves")}, "role": r["role"].split(".")[0], "art": r["turn"] if artist.state(r["art"]) == "ready" else None, "title": told(json.loads(r["doc"]), r["lang"])["title"], "last": (r["scene"] or "").split("\n")[-1][:140]} for r in rows]
 
 
 @app.get("/api/rides/{ride}")
@@ -267,15 +272,80 @@ def one_ride(ride: int, me=Depends(me)):
     r = find_ride(ride, me)
     w, doc = find_world(r["world"], me); doc = told(doc, r["lang"])
     with db() as b: all_turns = engine.turns(b, ride)
-    return {"id": ride, "world": {**card(w, doc, me), "shots": list(doc["shots"])}, "writing": ride in engine.busy, "lang": r["lang"] or "ru", "fixes": r["fixes"],
-            "notes": next((t["notes"] for t in reversed(all_turns) if t["notes"]), ""), "turns": [{k: t[k] for k in ("id", "said", "shot", "panel", "scene", "inner", "replies")} for t in all_turns]}
+    return {"id": ride, "world": {**card(w, doc, me), "shots": list(doc["shots"]), "ambience": doc.get("ambience", "")}, "writing": ride in engine.busy, "lang": r["lang"] or "ru", "fixes": r["fixes"], "style": r["style"],
+            "notes": next((t["notes"] for t in reversed(all_turns) if t["notes"]), ""), "draws": bool(artist.COMMAND), "speaks": bool(sound.COMMAND),
+            "turns": [{**{k: t[k] for k in ("id", "said", "shot", "panel", "scene", "inner", "replies")}, "art": artist.state(t["art"])} for t in all_turns]}
+
+
+def sweep(): artist.sweep(); sound.sweep()
+
+
+def paint_key(turn):
+    """Every scene has a key for its picture and sound. Scenes of earlier versions get it here."""
+    with db() as b:
+        b.execute("update turns set art=? where id=? and art=''", (secrets.token_hex(8), turn))
+        return b.execute("select art from turns where id=?", (turn,)).fetchone()["art"]
+
+
+def paint(turn):
+    """Start the picture of this scene. Says whether there is something to wait for."""
+    key = paint_key(turn)
+    with db() as b:
+        t = b.execute("select turns.*, world, lang from turns join rides on rides.id=ride where turns.id=?", (turn,)).fetchone()
+        before = b.execute("select art, notes from turns where ride=? and id<? order by id desc limit 1", (t["ride"], turn)).fetchone()
+        doc = told(json.loads(b.execute("select doc from worlds where id=?", (t["world"],)).fetchone()["doc"]), t["lang"])
+    artist.draw(key, doc, folder(t["world"]), t["shot"], "\n\n".join(["WHERE IT STANDS WHEN THE SCENE BEGINS:\n" + "\n".join((before and before["notes"] or "-").split("\n")[:2]), "THE PLAYER: " + (t["said"] or "-"), t["scene"]])[:4200], before and before["art"])
+    return artist.state(key)
+
+
+def find_turn(turn, me):
+    with db() as b: t = b.execute("select turns.* from turns join rides on rides.id=ride where turns.id=? and user=?", (turn, me["id"] if me else 0)).fetchone()
+    return t or no(404, "no_story")
+
+
+@app.get("/art/{turn}")
+def art(turn: int, me=Depends(me)):
+    """The picture of a scene, 202 while it is being drawn."""
+    key = find_turn(turn, me)["art"]; state = artist.state(key)
+    if state == "ready": return FileResponse(artist.path(key), media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
+    return Response(status_code=202) if state else no(404, "no_picture")
+
+
+@app.post("/api/art/{turn}")
+def draw(turn: int, me=Depends(me)):
+    find_turn(turn, me); return {"art": paint(turn)}
+
+
+@app.post("/api/sound/{turn}")
+def perform(turn: int, me=Depends(me)):
+    """Prepare a scene to be played aloud: who says what. The sound itself comes line by line."""
+    t = find_turn(turn, me)
+    if not sound.COMMAND: no(404, "no_voice")
+    key = t["art"] or paint_key(turn)
+    with casting:   # a scene is cast once, even if it is asked for twice at the same time
+        if not sound.read(key):
+            with db() as b: ride = b.execute("select * from rides where id=?", (t["ride"],)).fetchone()
+            known = json.loads(ride["voices"] or "{}"); sound.write(key, engine.perform(t["scene"], t["inner"], known, me["id"]))
+            with db() as b: b.execute("update rides set voices=? where id=?", (json.dumps(known, ensure_ascii=False), t["ride"]))
+    return [{"who": l["who"], "text": l["text"], "inner": bool(l.get("inner"))} for l in sound.read(key)]
+
+
+@app.get("/sound/{turn}/{n}")
+def listen(turn: int, n: int, me=Depends(me)):
+    t = find_turn(turn, me)
+    with db() as b: lang = b.execute("select lang from rides where id=?", (t["ride"],)).fetchone()["lang"]
+    lines = sound.read(t["art"]) or no(404, "no_voice")
+    f = sound.line(t["art"], n, engine.TONGUES[lang or "ru"]["name"]) if 0 <= n < len(lines) else None
+    return FileResponse(f, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=604800"}) if f else no(404, "no_voice")
 
 
 @app.patch("/api/rides/{ride}")
-def correct(ride: int, me=Depends(me), fixes=Body(embed=True)):
-    """What the player says the story got wrong. The model is told to believe it over everything else."""
+def correct(ride: int, me=Depends(me), fixes=Body(None), style=Body(None)):
+    """What the player says the story got wrong: the model is told to believe it over everything else. And the manner of the telling."""
     find_ride(ride, me)
-    with db() as b: b.execute("update rides set fixes=? where id=?", (str(fixes).strip()[:1000], ride))
+    with db() as b:
+        if fixes is not None: b.execute("update rides set fixes=? where id=?", (str(fixes).strip()[:1000], ride))
+        if style is not None: b.execute("update rides set style=? where id=?", (style if style in engine.STYLES else "", ride))
 
 
 @app.post("/api/rides/{ride}/branch")
@@ -285,8 +355,9 @@ def branch(ride: int, me=Depends(me), turn=Body(embed=True)):
     with db() as b:
         kept = [t for t in engine.turns(b, ride) if t["id"] <= int(turn)]
         if not kept: no(400, "no_story")
-        new = b.execute("insert into rides(user, world, role, lang, fixes, root) values(?,?,?,?,?,?)", (r["user"], r["world"], r["role"], r["lang"], r["fixes"], r["root"] or ride)).lastrowid
-        for t in kept: b.execute("update turns set notes=? where id=?", (t["notes"], engine.save(b, new, t["said"], t, t["memory"])))
+        new = b.execute("insert into rides(user, world, role, lang, fixes, style, voices, root) values(?,?,?,?,?,?,?,?)", (r["user"], r["world"], r["role"], r["lang"], r["fixes"], r["style"], r["voices"], r["root"] or ride)).lastrowid
+        for t in kept:
+            b.execute("update turns set notes=? where id=?", (t["notes"], engine.save(b, new, t["said"], t, t["memory"])))
     return {"id": new}
 
 
@@ -297,11 +368,11 @@ def drop_ride(ride: int, me=Depends(me)):
         notes = [t["memory"] for t in b.execute("select memory from turns where ride=? and memory is not null", (ride,))]
         b.execute("delete from rides where id=?", (ride,))
         notes = engine.unused(b, notes)
-    engine.memory.forget(engine.person(r), notes)
+    engine.memory.forget(engine.person(r), notes); sweep()
 
 
 @app.post("/api/rides/{ride}/move")
-def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body(None)):
+def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body(None), twist=Body(None)):
     r = find_ride(ride, me)
     _, doc = find_world(r["world"], me); doc = told(doc, r["lang"])
     said = str(said).strip()[:500] if said else None
@@ -311,11 +382,17 @@ def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body
     if redo and not (last and last["said"]): no(400, "nothing_to_replay")
     if not redo and not me["email"] and played >= GUEST_MOVES: no(402, "need_account")
     if not redo and not said and last: no(400, "say_something")
+    note = None
+    if twist in engine.TWISTS and said and not redo:
+        n = random.randint(1, 20); note = engine.TWISTS[twist].replace("{n}", str(n))
+        if twist == "luck": said = f"{said} {n} / 20"
     parts = queue.Queue()
+    if note: parts.put({"said": said})
 
     def write():   # in its own thread: the scene is finished and kept even if the page is closed
         try:
-            for part in engine.move(r, doc, said, redo is True, mode_of(me), wish if redo is True and wish in engine.WISHES else None):
+            for part in engine.move(r, doc, said, redo is True, mode_of(me), wish if redo is True and wish in engine.WISHES else None, note, me["about"]):
+                if "done" in part: part["done"]["art"] = paint(part["done"]["id"])
                 parts.put(part)
                 if "done" in part: parts.put(None)   # the page is free, the notes are still being written
         finally: parts.put(None)
@@ -335,5 +412,5 @@ def static(name: str):
 
 @app.get("/{path:path}")
 def page(path: str):
-    if path.startswith(("api/", "media/", "static/")): no(404, "no_address")
+    if path.startswith(("api/", "art/", "media/", "sound/", "static/")): no(404, "no_address")
     return FileResponse(HERE / "static/index.html", headers={"Cache-Control": "no-cache"})

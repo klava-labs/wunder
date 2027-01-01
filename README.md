@@ -4,9 +4,11 @@
 
 Anime you play by talking. A character looks at you and says something. You answer with whatever comes to mind, and the story goes where you pushed it. Come back in a week and they remember what you promised.
 
+Every scene gets its own picture, drawn from what has just happened. Press Play and the scene is performed: each character in a voice of their own, the picture slowly moving, the words below. Then it is your turn.
+
 It is a whole web app you run on your own machine: accounts, a catalogue of worlds, saved stories, a world editor, invite links. In English and Russian. It plays on free models.
 
-<img src="docs/play.jpg" alt="A scene with the Dark Lord at his desk. Aloud he talks about an archive. Below, in red, what he really thinks: I am not frightened of an archive. I am frightened of who will think I don't know my own handwriting" width="100%">
+<img src="docs/play.jpg" alt="The Dark Lord stares at a signature on his laptop that is not his, a goblin chews a chair, your finger points at the cell. On the right the scene, what he really thinks, and three replies" width="100%">
 
 ## Made for the things that usually go wrong
 
@@ -17,6 +19,8 @@ Anyone who has played a long story with an AI knows how it falls apart. We went 
 **It gives away the ending.** Each world has four secrets, and the model is not told a secret until its time comes. It cannot blurt out what it does not know. Until then it only has a clue to plant.
 
 **It mixes up who holds the key.** After every scene a script supervisor writes down who is where, who has what, what you said about yourself and what is still open. You can open these notes and read them. If something is wrong, say so, and the story believes you over itself.
+
+**The picture has nothing to do with the text.** Most games show one of a few ready pictures. Here the last moment of the scene is drawn while you read it: the note on the wall, the name in the ledger, the hand on the glass. All of them gather in an album.
 
 **One bad scene ruins it.** Rewrite it: shorter, warmer, more action, more talk. Or go back to any earlier moment and take another turn. The story you left stays in your list, and the two never mix. None of this costs a move.
 
@@ -30,6 +34,14 @@ Anyone who has played a long story with an AI knows how it falls apart. We went 
 <td width="62%"><img src="docs/memory.jpg" alt="The memory of a story: who is where, things, player, known, open, and a field to correct it"></td>
 <td><img src="docs/phone.jpg" alt="Two phone screens: the front page where the Dark Lord speaks to you, and a black and white horror story"></td>
 </tr></table>
+
+## Play the scene
+
+<img src="docs/cinema.jpg" alt="A scene playing: a black and white drawing of a girl drinking from a thermos behind a fogged window, her line below as a subtitle" width="100%">
+
+The storyteller model casts the scene: who speaks, how old they are, how the line sounds. [Qwen3-TTS](https://huggingface.co/collections/Qwen/qwen3-tts) speaks it on your own Mac, free and offline, a few lines ahead of you. Everybody keeps their voice through the whole story. Rain, wind, a fire or the hum of a lamp runs under it. When the scene is over, pick an answer and the next one plays.
+
+No words of your own? Roll the dice, let something happen, or ask for the ending your choices have earned.
 
 ## The worlds inside
 
@@ -54,10 +66,14 @@ flowchart LR
   C -->|foreign words, wrong form,<br/>speaks for the player| E
   C --> S[Screen: picture, panel,<br/>scene, three replies]
   S --> J[Script supervisor] --> N
+  S --> D[Artist] --> S
+  S --> V[Voices] --> S
   S --> M
 ```
 
 - `engine.py`: one move. Gathers what the model must know, streams the scene, checks it on the way and saves only a whole turn. The scene is finished even if you close the page
+- `artist.py`: the picture of a scene. It hands the text, the style of the world and the previous picture to a drawing program you name
+- `sound.py`, `voice/`: cuts a scene into lines, casts it and keeps the speaking a few lines ahead
 - `memory.py`: the store and the search of Klava Mind. Every player has a separate memory in every world, and deleting a story erases it there too
 - `tunnel/`: the gateway. The game asks for a role such as `free` or `scene`, and one file decides which model plays it, who steps in when it fails and how much one player may spend a day
 - `people.py`: scrypt for passwords, hashed session keys, a limit on guessing. Uploaded pictures are encoded again from scratch
@@ -88,6 +104,14 @@ You need Python 3.11 to 3.13, Node, a running Postgres and an [OpenRouter](https
 ./tunnel/setup.sh 1   # once, while it runs: a limit of 1 USD a day per player
 ```
 
+Voices, on a Mac with Apple Silicon (about 6 GB on disk, 2.5 GB of memory while somebody speaks):
+
+```bash
+./voice/install.sh
+```
+
+Pictures: put `WUNDER_ARTIST=/path/to/program` into `~/.wunder-tunnel/app.env`. The program gets one argument, a JSON file with `prompt`, `references` (paths of pictures) and `out`, and leaves a picture at `out`. Any image model that accepts reference pictures will do; ours takes 30 to 50 seconds a scene. Without it the game shows the ready pictures of the world.
+
 The first start prepares the search model of the memory, about 475 MB, checked against a fixed checksum.
 
 ```bash
@@ -101,4 +125,4 @@ The first start prepares the search model of the memory, about 475 MB, checked a
 - Payments, and a share for those who bring players. Only the count is there
 - A check of worlds before other people see them, terms, a privacy policy. Do not open it to the public without these
 
-The pictures were drawn with GPT Image 2. The fonts are Golos Text, Literata and Dela Gothic One, all under the [Open Font License](static/fonts-license).
+The pictures were drawn with GPT Image 2, the Russian voices were designed with Qwen3-TTS. The fonts are Golos Text, Literata and Dela Gothic One, all under the [Open Font License](static/fonts-license).

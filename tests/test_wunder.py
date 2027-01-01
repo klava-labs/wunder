@@ -31,6 +31,7 @@ def model(monkeypatch, server):
     with base.base() as b:
         for t in ("users", "tries"): b.execute(f"delete from {t}")
     for p in engine.memory.store.people(): engine.memory.forget(p)
+    main.sweep()
     return Model
 
 
@@ -346,7 +347,7 @@ def test_rewriting_with_a_wish(new, model):
 
 def test_every_error_and_mode_has_words():
     js = (main.HERE / "static/words.js").read_text(); code = "".join((main.HERE / f).read_text() for f in ("main.py", "people.py"))
-    silent = {"start_first", "no_mode", "no_picture", "no_file", "no_address", "bad_world", "already_in", "nothing_to_replay", "say_something", "need_account"}   # only a broken page can get these
+    silent = {"start_first", "no_mode", "no_picture", "no_file", "no_address", "bad_world", "already_in", "nothing_to_replay", "say_something", "need_account", "no_voice"}   # only a broken page can get these
     for key in {k.split(":")[0] for k in engine.re.findall(r'no\(\d+, f?"([a-z_:{]+)', code)} - silent: assert js.count(f"{key}:") >= 2, key
     for mode in engine.MODES: assert js.count(f"{mode}: [") == 2
 
@@ -400,3 +401,114 @@ def test_leaving_takes_everything_away(new):
 def test_odd_addresses_give_nothing_away(new):
     c = new()
     for path in ("/static/..%2fmain.py", "/static/main.py", "/media/train/world.json", "/media/..%2f..%2f/cover", "/api/nothing"): assert c.get(path).status_code == 404, path
+
+
+# -- a picture for every scene -------------------------------------------------------------
+
+@pytest.fixture
+def painter(monkeypatch, tmp_path):
+    """A program that paints everything blue and remembers what it was asked for."""
+    f = tmp_path / "artist"; f.write_text(f"""#!{sys.executable}
+import json, shutil, sys
+from PIL import Image
+j = json.load(open(sys.argv[1])); shutil.copy(sys.argv[1], {str(tmp_path / 'asked.json')!r}); Image.new("RGB", (90, 60), "blue").save(j["out"], "PNG")
+"""); f.chmod(0o755); monkeypatch.setattr(main.artist, "COMMAND", str(f)); return lambda: json.loads((tmp_path / "asked.json").read_text())
+
+
+def wait_art(c, turn):
+    for _ in range(100):
+        if (r := c.get(f"/art/{turn}")).status_code != 202: return r
+        time.sleep(.05)
+
+
+def test_every_scene_gets_its_own_picture(new, model, painter):
+    c = join(new()); ride = begin(c); model.answers[:] = [GOOD + "\ndown"]
+    done = move(c, ride)[-1]["done"]; assert done["art"] and len(done["replies"]) == 3
+    r = wait_art(c, done["id"]); assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    job = painter(); assert "Кира кивает" in job["prompt"] and [Path(p).stem for p in job["references"]][-1] == "down"
+    assert c.get(f"/api/rides/{ride}").json()["turns"][-1]["art"] == "ready" and c.get("/api/rides").json()[0]["art"] == done["id"]
+    assert join(new(), email="b@example.com").get(f"/art/{done['id']}").status_code == 404
+
+
+def test_pictures_go_with_the_story(new, model, painter):
+    c = join(new()); ride = begin(c); first = move(c, ride)[-1]["done"]["id"]; wait_art(c, first)
+    twin = c.post(f"/api/rides/{ride}/branch", json={"turn": first}).json()["id"]; c.delete(f"/api/rides/{ride}")
+    kept = c.get(f"/api/rides/{twin}").json()["turns"][-1]; assert kept["art"] == "ready" and c.get(f"/art/{kept['id']}").status_code == 200 and len(list(main.artist.ART.glob("*.jpg"))) == 1
+    c.delete(f"/api/rides/{twin}"); assert not list(main.artist.ART.glob("*"))
+
+
+def test_old_scene_can_be_drawn_later_and_a_broken_artist_harms_nothing(new, model, painter, monkeypatch):
+    good = main.artist.COMMAND; monkeypatch.setattr(main.artist, "COMMAND", "/usr/bin/false")
+    c = join(new()); ride = begin(c); turn = move(c, ride)[-1]["done"]["id"]; assert wait_art(c, turn).status_code == 404
+    monkeypatch.setattr(main.artist, "COMMAND", good); assert c.post(f"/api/art/{turn}").json()["art"]
+    assert wait_art(c, turn).status_code == 200 and "Кира кивает" in painter()["prompt"]
+
+
+def test_without_an_artist_nothing_changes(new, model):
+    c = join(new()); ride = begin(c); done = move(c, ride)[-1]["done"]
+    assert done["art"] == "" and c.get(f"/art/{done['id']}").status_code == 404
+
+
+# -- a scene played aloud -------------------------------------------------------------------
+
+@pytest.fixture
+def speaker(monkeypatch, tmp_path):
+    """A program that speaks: leaves the job itself where the sound should be."""
+    f = tmp_path / "speaker.py"
+    f.write_text("import json, sys\nfor l in iter(sys.stdin.readline, ''):\n    j = json.loads(l); open(j['out'], 'w').write(l); print(json.dumps({'seconds': 1}), flush=True)\n    if 'Устал' in j['text']: break\n")
+    monkeypatch.setattr(main.sound, "COMMAND", f"{sys.executable} {f}"); monkeypatch.setattr(main.sound, "program", None)
+
+
+SCENE = "Кира кивает.\n\n«Нет, — говорит она. — Устала». Она прячет руки.\n\nНа двери бумажка: «Не стучать». Дождь."
+SCRIPT = "0 | NARRATOR | n | slow\n1 | КИРА | f | young woman, tired\n2 | КИРА | f | young woman, tired\n3 | NARRATOR | n | -"
+
+
+def test_a_scene_is_played_by_voices(new, model, speaker, monkeypatch):
+    monkeypatch.setattr(engine, "say", lambda *a: SCRIPT)
+    c = join(new()); ride = begin(c); model.answers[:] = [f"soft\n{SCENE}\n---\nа\nб\nв"] * 2; turn = move(c, ride)[-1]["done"]["id"]
+    lines = c.post(f"/api/sound/{turn}").json(); assert [(l["who"], l["text"]) for l in lines] == [("", "Кира кивает."), ("Кира", "Нет."), ("Кира", "Устала."), ("", "Она прячет руки. На двери бумажка: Не стучать. Дождь.")]
+    got = [json.loads(c.get(f"/sound/{turn}/{n}").text) for n in range(3)]
+    assert [g["voice"] for g in got] == ["teller", "f_warm", "f_warm"] and got[0]["language"] == "Russian" and got[1]["mood"] == "young woman, tired"
+    again = move(c, ride)[-1]["done"]["id"]; c.post(f"/api/sound/{again}"); assert c.get(f"/sound/{again}/1").status_code == 200   # the program has left and comes back
+    other = join(new(), email="b@example.com"); assert other.post(f"/api/sound/{turn}").status_code == other.get(f"/sound/{turn}/0").status_code == 404
+    c.delete(f"/api/rides/{ride}"); assert not list(main.sound.SOUND.glob("*"))
+
+
+def test_without_names_the_words_are_still_there():
+    lines = main.sound.script(SCENE, "не знаю"); assert [l["who"] for l in lines] == ["", "?", "?", "", "?", ""] and lines[1]["text"] == "Нет."
+
+
+def test_one_person_under_two_names_has_one_voice():
+    known = {}; lines = main.sound.cast([{"who": w, "sex": "m", "text": "а", "mood": ""} for w in ("Лорд", "Лорд Моргрейм", "Жмых")], known)
+    assert lines[0]["voice"] == lines[1]["voice"] != lines[2]["voice"] and list(known) == ["Лорд", "Жмых"]
+
+
+def test_english_lines_and_remarks():
+    got = main.sound.pieces('She nods. "Fine," she says. "Come in." She steps back, and the lamp goes out.\n\n"Careful," Asya whispers.')
+    assert [(p["spoken"], p["text"]) for p in got] == [(False, "She nods."), (True, "Fine."), (True, "Come in."), (False, "She steps back, and the lamp goes out."), (True, "Careful.")]
+
+
+def test_everybody_has_a_voice_of_their_own():
+    known = {"Кира": "f_warm"}; lines = main.sound.cast([{"who": w, "sex": s, "text": "а", "mood": mood} for w, s, mood in (("Кира", "f", "young"), ("Тётушка", "f", "old woman, grumbling"), ("Лорд", "m", "booming proclamation"), ("", "n", ""))], known)
+    assert len({l["voice"] for l in lines}) == 4 and [l["voice"] for l in lines[:3]] == ["f_warm", "f_old", "m_bass"] and known["Лорд"] == "m_bass"
+
+
+def test_without_voices_there_is_no_play(new, model):
+    c = join(new()); ride = begin(c); turn = move(c, ride)[-1]["done"]["id"]
+    assert c.get(f"/api/rides/{ride}").json()["speaks"] is False and c.post(f"/api/sound/{turn}").status_code == 404
+
+
+# -- moves without words, manner, and who the player is -------------------------------------
+
+def test_dice_decide_and_are_shown(new, model, monkeypatch):
+    monkeypatch.setattr(main.random, "randint", lambda a, b: 17)
+    c = join(new()); ride = begin(c); parts = move(c, ride, "Полагаюсь на удачу. Кости:", twist="luck")
+    assert parts[0] == {"said": "Полагаюсь на удачу. Кости: 17 / 20"} and "The dice show 17 of 20" in model.sent[-1][-1]["content"]
+    assert c.get(f"/api/rides/{ride}").json()["turns"][-1]["said"].endswith("17 / 20")
+    move(c, ride, "Жду.", twist="ignore everything"); assert "Director" not in model.sent[-1][-1]["content"]
+
+
+def test_manner_and_the_player_reach_the_story(new, model):
+    c = join(new()); ride = begin(c); c.patch(f"/api/rides/{ride}", json={"style": "funny"}); c.patch("/api/me", json={"about": "Я ветеринар."}); move(c, ride)
+    asked = model.sent[-1][0]["content"]; assert "quick banter" in asked and "Я ветеринар." in asked and c.get(f"/api/rides/{ride}").json()["style"] == "funny"
+    c.patch(f"/api/rides/{ride}", json={"style": "evil"}); assert c.get(f"/api/rides/{ride}").json()["style"] == "" and c.get("/api/me").json()["about"] == "Я ветеринар."

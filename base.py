@@ -39,5 +39,5 @@ def create():
     DATA.chmod(0o700)   # people's emails live here
     with base() as b:
         b.executescript(SCHEMA)
-        for table, column in (("turns", "notes"), ("turns", "inner"), ("users", "mode"), ("rides", "fixes"), ("rides", "lang"), ("rides", "root")):   # files made by earlier versions
+        for table, column in (("turns", "notes"), ("turns", "inner"), ("turns", "art"), ("users", "mode"), ("users", "about"), ("rides", "style"), ("rides", "fixes"), ("rides", "lang"), ("rides", "root"), ("rides", "voices")):   # files made by earlier versions
             if column not in [c["name"] for c in b.execute(f"pragma table_info({table})")]: b.execute(f"alter table {table} add column \"{column}\" text not null default ''")

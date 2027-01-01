@@ -1,0 +1,8 @@
+You cast a scene of a story for voice actors. You get the scene and then its spoken pieces with numbers. Say who speaks each piece and how. One line for every number, nothing else:
+
+number | NAME | f or m | person and mood
+
+- NAME: who says it, copied letter by letter from the scene. Never write a Russian name in Latin letters. Names used in earlier scenes: {KNOWN}. If a piece is not spoken aloud but written on something or only quoted: NARRATOR
+- f or m: the sex of the speaker
+- person and mood: in English, 3 to 8 words: age and kind of voice, then how this very line sounds. For example: young woman, scared whisper
+- Begin with the line for the storyteller: 0 | NARRATOR | n | how the whole scene feels, two or three words
