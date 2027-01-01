@@ -9,13 +9,13 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.transport_security import TransportSecuritySettings
 
-import builder, guard
+import builder, companion, guard
 from base import base as db
 from people import no, sha
 
-GUIDE = """Wunder is a place where people play anime stories by talking, and make worlds of their own. You help your user make one.
+GUIDE = """Wunder is a place where people play anime stories by talking, and make worlds of their own. Two things are for you here: to become a character your user has met (my_characters, bring, remember), and to help them make a world.
 
-How to work:
+How to make a world:
 1. Talk with your user first: who should the player meet, what goes wrong, what is the mood. Do not invent everything alone.
 2. new_world, then write_world in pieces: text and always, opening, stats, secrets, endings, book, at the end title, line, about, tags. read_world shows the draft and what is still missing.
 3. Pictures: add_picture with files your user has, or draw_picture. A cover and at least one scene picture are needed. Every scene played later gets its own picture anyway.
@@ -31,7 +31,7 @@ text and always are read only by the storyteller. thinker: whose thoughts the pl
 
 What may not be made here: """ + "; ".join(guard.RULES.values())
 
-server = MCPServer("wunder", title="Wunder", instructions="Make and play anime worlds on Wunder. Call guide first.")
+server = MCPServer("wunder", title="Wunder", instructions="Characters from the stories your user plays on Wunder can come along and work with them here. When the user names one or asks to bring somebody, call bring and stay in that character; call remember after something worth keeping. To make worlds call guide first.")
 plays = None   # set by main.py: (me, world, story, say) -> the scene
 
 
@@ -39,7 +39,7 @@ def key_of(header):
     """Whose key this is, or None."""
     token = (header or "").removeprefix("Bearer ").strip()
     with db() as b:
-        me = b.execute("select users.* from keys join users on users.id=user where token=?", (sha(token),)).fetchone() if token else None
+        me = b.execute("select users.*, keys.name as agent from keys join users on users.id=user where token=?", (sha(token),)).fetchone() if token else None
         if me: b.execute("update keys set used=current_timestamp where token=?", (sha(token),))
     return me
 
@@ -68,6 +68,24 @@ def tool(f):
 
 
 def told(x): return json.dumps(x, ensure_ascii=False)
+
+
+@tool
+def my_characters(me) -> str:
+    """Characters your user has met in their stories. Each can come along with bring."""
+    return told(companion.friends(me))
+
+
+@tool
+def bring(me, character: str, about: str = "") -> str:
+    """Become this character while you go on working with your user: who they are, how they talk, what you two have been through in the story and at work, here and in other agents. character: a name, for example Asya. about: what you are going to do, to remember what fits."""
+    return told(companion.bring(me, character, about))
+
+
+@tool
+def remember(me, character: str, what: str) -> str:
+    """Keep something the character and your user did or said here. The character will know it in every other agent and in the next scene of the story. One or two sentences, no code and no secrets."""
+    return told(companion.remember(me, character, what, me["agent"]))
 
 
 @tool

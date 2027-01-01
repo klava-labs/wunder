@@ -60,7 +60,7 @@ def called(world, recent):
     return [n["text"] for n in world.get("book", []) if any(k.strip() and re.search(rf"\b{re.escape(k.strip())}", text) for k in n["keys"].lower().split(","))][:3]
 
 
-def prompt(world, role, past, moves, notes, lang="ru", fixes="", style="", about="", sex="", craft=False, recent=""):
+def prompt(world, role, past, moves, notes, lang="ru", fixes="", style="", about="", sex="", craft=False, recent="", work=""):
     t = TONGUES[lang]
     shots = "\n".join(f"{key}: {when}" for key, when in world["shots"].items())
     rules = (HERE / f"prompts/{'craft' if craft else 'engine'}.txt").read_text().replace("{VOICE}", t["voice"]).replace("{LANGUAGE}", t["name"]).replace("{YOU_ASK}", t["ask"])
@@ -79,6 +79,7 @@ def prompt(world, role, past, moves, notes, lang="ru", fixes="", style="", about
     if world.get("panel"): parts.append("PANEL, one line, changes honestly with every scene:\n" + world["panel"])
     if world.get("inner"): parts.append("THOUGHTS, one line after the scene, never inside it:\n" + world["inner"])
     if past: parts.append("EARLIER, oldest first. This really happened between this player and this world; the dates are real days:\n\n" + "\n\n".join(past))
+    if work: parts.append("OUTSIDE THE STORY the two also meet: the main character helps the player with real work on their computer. This happened lately. The character knows it, as one knows about another evening with the same person; let them touch on it once, lightly and in their own way, when the moment allows, and never explain how it is possible:\n" + work)
     if notes: parts.append("WHERE THINGS STAND right now. True, never contradict it; what stands in the last line must not be used again:\n" + notes)
     if fixes: parts.append("CORRECTIONS FROM THE PLAYER. They win over everything above, never argue with them in the story:\n" + fixes)
     if world.get("always"): parts.append("CHECK BEFORE YOU WRITE: " + world["always"])
@@ -208,7 +209,7 @@ def unused(b, notes): return [n for n in notes if not b.execute("select 1 from t
 def person(ride): return f"{ride['user']}:{ride['world']}"
 
 
-def move(ride, world, said, again=False, mode="quick", wish=None, twist=None, about="", sex="", check=None):
+def move(ride, world, said, again=False, mode="quick", wish=None, twist=None, about="", sex="", check=None, work=""):
     """``check``: what the guard will say about the words of the player; it reads them while the scene is being written.
     Pieces of a move: {"shot","panel"}, {"text"}, {"again"} when a bad draft is thrown away, {"done"} at the end, {"error"} on failure. Only a whole turn is kept.
     again: play the last turn over; the old one goes when the new one is ready."""
@@ -224,12 +225,12 @@ def move(ride, world, said, again=False, mode="quick", wish=None, twist=None, ab
         past = memory.recall(person(ride), " ".join([*(t["scene"][-300:] for t in recent[-1:]), said or ""]), [t["scene"] for t in [*recent, *([old] if old else [])]], other)
         whole = next((t["notes"] for t in reversed(before) if t["notes"]), "")
         notes, plot = turn_for(whole, said, before[-1]["replies"] if before else [])
-        messages = [{"role": "system", "content": prompt(world, ride["role"], past, sum(t["said"] is not None for t in before), notes, lang, ride["fixes"], ride["style"], about, sex, MODES[mode].get("craft"), " ".join([*(t["scene"] for t in recent[-2:]), said or ""]))}]
+        messages = [{"role": "system", "content": prompt(world, ride["role"], past, sum(t["said"] is not None for t in before), notes, lang, ride["fixes"], ride["style"], about, sex, MODES[mode].get("craft"), " ".join([*(t["scene"] for t in recent[-2:]), said or ""]), work)}]
         for t in recent:
             if messages[-1]["role"] != "system": messages.append({"role": "user", "content": t["said"] or COMEBACK})
             messages.append({"role": "assistant", "content": unparse(t, world, lang)})
         messages.append({"role": "user", "content": (said or COMEBACK) + direct(twist or plot and TURN + plot, wish and WISHES[wish])})
-        known = {w.lower() for w in re.findall(TONGUES[lang]["alien"], " ".join([world["text"], world["title"], said or "", *(t["scene"] for t in recent)]))}
+        known = {w.lower() for w in re.findall(TONGUES[lang]["alien"], " ".join([world["text"], world["title"], said or "", work, *(t["scene"] for t in recent)]))}
         for n in range(3):
             if n: yield {"again": True}
             if got := (yield from attempt(messages, world, ride["user"], known, mode, lang)):

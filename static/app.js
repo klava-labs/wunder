@@ -168,7 +168,7 @@ async function world(id) {
       w.roles.length > 0 && h('fieldset', {}, h('legend', {}, T.who), w.roles.map((r, n) => h('label', { class: 'role' },
         h('input', { type: 'radio', name: 'role', value: r.name, checked: n === 0 }), h('b', {}, r.name), h('span', {}, r.line)))),
       h('fieldset', {}, h('legend', {}, T.sex), h('div', { class: 'pair' }, [['m', T.man], ['f', T.woman]].map(([v, label]) => h('label', {}, h('input', { type: 'radio', name: 'sex', value: v, checked: (me?.sex || 'm') === v }), h('span', {}, label))))),
-      error, h('div', { class: 'actions' }, w.last && link(`/play/${w.last}`, { class: 'button' }, T.go_on), h('button', { class: w.last ? 'button second' : 'button' }, w.last ? T.again : T.play), share,
+      error, h('div', { class: 'actions' }, w.last && link(`/play/${w.last}`, { class: 'button' }, T.go_on), h('button', { class: w.last ? 'button second' : 'button' }, w.last ? T.again : T.play), share, w.last && member() && link('/me#agents', { class: 'plain' }, T.to_work(w.hero)),
         w.mine && link(`/create/${id}`, { class: 'button second' }, T.edit_world), w.mine && drop, !w.mine && w.by && member() && complain),
       h('section', { class: 'prologue' }, h('h2', {}, T.beginning), paragraphs(w.opening.scene).slice(0, 7).map(paragraph)))));
 }

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Body, Cookie, Depends, FastAPI, File, Form, Header, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
-import agents, artist, base, builder, engine, guard, people, sound
+import agents, artist, base, builder, companion, engine, guard, people, sound
 from base import base as db
 from people import COOKIE, no
 
@@ -166,7 +166,7 @@ def one_world(world: str, me=Depends(me), lang=Depends(tongue)):
         last = b.execute("select id from rides where world=? and user=? order by updated desc limit 1", (world, me["id"] if me else 0)).fetchone()
     full = {**card(w, doc, me), "about": doc.get("about", ""), "roles": doc.get("roles", []), "comic": doc.get("comic"), "last": last and last["id"],
             "opening": {k: doc["opening"].get(k, "") for k in ("shot", "panel", "scene", "inner", "replies")}}
-    return {**full, "endings": len(doc.get("endings", []))}
+    return {**full, "endings": len(doc.get("endings", [])), "hero": companion.hero(doc)}
 
 
 def folder(world): return next((s / world for s in SHELVES if (s / world).is_dir()), base.DATA / "worlds" / world)
@@ -424,7 +424,7 @@ def move(ride: int, me=Depends(me), said=Body(None), redo=Body(False), wish=Body
 
     def write():   # in its own thread: the scene is finished and kept even if the page is closed
         try:
-            for part in engine.move(r, doc, said, redo is True, mode_of(me), wish if redo is True and wish in engine.WISHES else None, note, me["about"], me["sex"], check):
+            for part in engine.move(r, doc, said, redo is True, mode_of(me), wish if redo is True and wish in engine.WISHES else None, note, me["about"], me["sex"], check, companion.since(me["id"], r["world"])):
                 if "done" in part: part["done"]["art"] = paint(part["done"]["id"])
                 parts.put(part)
                 if "done" in part: parts.put(None)   # the page is free, the notes are still being written

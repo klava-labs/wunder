@@ -521,6 +521,32 @@ def test_a_key_opens_only_its_own_door(new):
     b.delete(f"/api/keys/{b.get('/api/keys').json()[0]['id']}"); assert call(c, key, "my_worlds").startswith("ERROR")
 
 
+# -- a character goes to work ----------------------------------------------------------------
+
+def key_for(c, name): return c.post("/api/keys", json={"name": name}).json()["key"]
+
+
+def test_one_character_one_memory_in_two_agents_and_in_the_story(new, model, monkeypatch):
+    monkeypatch.setattr(engine, "jot", lambda *a: NOTES); me = join(new()); ride = begin(me); move(me, ride, "Отдаю ей зажигалку."); settle(me, ride, 1)
+    claude, codex, c = key_for(me, "Claude Code"), key_for(me, "Codex"), new()
+    assert json.loads(call(c, claude, "my_characters"))[0] | {"last_seen": ""} == {"character": "Кира", "world": "train", "from": "Последний поезд", "moves_together": 1, "last_seen": ""}
+    here = json.loads(call(c, claude, "bring", character="кира")); assert here["you_are"] == "Кира" and "зажигалка у Киры" in here["where_the_story_stands"] and "фонарь" not in here["where_the_story_stands"] and here["at_work_together"] == []
+    call(c, claude, "remember", character="Кира", what="Вдвоём нашли утечку соединений, было три часа ночи.")
+    there = json.loads(call(c, codex, "bring", character="Kira")); assert "Claude Code" in there["at_work_together"][0] and "три часа ночи" in there["at_work_together"][0]
+    move(me, ride, "Сажусь рядом."); asked = model.sent[-1][0]["content"]; assert "OUTSIDE THE STORY" in asked and "три часа ночи" in asked
+
+
+def test_work_stays_between_the_two_of_them(new, model):
+    a, b, c = join(new()), join(new(), email="b@example.com"), new(); ka, kb = key_for(a, "x"), key_for(b, "x")
+    call(c, ka, "remember", character="Кира", what="Тайна первого игрока."); assert "Тайна" not in call(c, kb, "bring", character="Кира") and "Тайна" not in call(c, ka, "bring", character="Ася")
+    move(b, begin(b)); assert "OUTSIDE THE STORY" not in model.sent[-1][0]["content"] and call(c, ka, "bring", character="Наполеон").startswith("ERROR")
+
+
+def test_the_text_of_somebody_elses_world_is_not_given_away(new):
+    a, b, c = join(new()), join(new(), email="b@example.com"), new(); w = draft(a, {**MINE, "text": "СЕКРЕТ АВТОРА. " * 9, "thinker": "Кай"}); publish(a, w)
+    theirs, own = call(c, key_for(b, "x"), "bring", character="Кай"), call(c, key_for(a, "x"), "bring", character="Кай"); assert "Мой мир" in theirs and "СЕКРЕТ АВТОРА" not in theirs and "СЕКРЕТ АВТОРА" in own
+
+
 # -- money ------------------------------------------------------------------------------
 
 def test_every_token_is_counted(new):

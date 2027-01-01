@@ -84,8 +84,10 @@
     "I say nothing and watch the way she holds the broken sword. \"Who broke it?\"",
     "I sit down beside her and take hold of the other half of the sword."
    ]
-  }
+  },
+  "hero": "Kira"
  },
  "style": "a modern theatrical anime film, cinematic night light, muted greens and deep browns, warm lamps, rain, fine line, soft painterly backgrounds",
- "ambience": "rain"
+ "ambience": "rain",
+ "hero": "Кира"
 }

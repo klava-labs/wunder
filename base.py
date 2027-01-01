@@ -21,6 +21,8 @@ create table if not exists turns(
     scene text not null, replies text not null, memory integer, notes text not null default '');
 create table if not exists reports(world text not null references worlds on delete cascade, user integer not null references users on delete cascade, why text not null, primary key(world, user));
 create table if not exists keys(token text primary key, user integer not null references users on delete cascade, name text not null, created text not null default current_timestamp, used text);
+create table if not exists deeds(id integer primary key, at text not null default current_timestamp, user integer not null references users on delete cascade, world text not null references worlds on delete cascade,
+    place text not null, what text not null, memory integer);                          -- what a character and a player did outside the story
 create table if not exists costs(at text not null default current_timestamp, user text not null, what text not null, tokens_in integer not null default 0, tokens_out integer not null default 0, usd real not null);   -- what the place really spends
 create index if not exists turns_ride on turns(ride);
 create index if not exists rides_user on rides(user);

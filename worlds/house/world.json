@@ -115,8 +115,10 @@
     "Without a word, I turn to the sheet and read the last line, the red one.",
     "I leave the tea where it is. \"Asya, you forgot to say hello.\""
    ]
-  }
+  },
+  "hero": "Asya"
  },
  "style": "horror manga, black ink on white with dense hatching and film grain, black and white only with one single colour: red, used for one or two small things",
- "ambience": "hum"
+ "ambience": "hum",
+ "hero": "Ася"
 }
